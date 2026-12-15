@@ -3,12 +3,11 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { StaffUserView, UpdateUserRequest } from '../../../contracts/api-types.ts';
 import { Alert, Button, ButtonGroup, Dialog, TextField, useToast } from '../../../ui/index.ts';
 import { staffApi, type ApiFail } from '../../../web/api-client/index.ts';
-import { reasonText } from '../../../web/copy/messages.th.ts';
+import { PASSWORD_MIN, passwordRejectText, reasonText } from '../../../web/copy/messages.th.ts';
 import { generatePassword } from './next.ts';
 
 const NAME_MAX = 60;
 const USERNAME_RE = /^[a-z0-9._-]{3,32}$/;
-const PW_MIN = 10;
 
 type Fields = 'displayName' | 'username' | 'temporaryPassword';
 
@@ -18,7 +17,7 @@ function fieldMessage(field: Fields, value: string): string | null {
     if (value.trim().length > NAME_MAX) return 'ชื่อที่แสดงยาวได้ไม่เกิน 60 ตัวอักษร';
   }
   if (field === 'username' && !USERNAME_RE.test(value)) return 'ชื่อผู้ใช้ต้องยาว 3–32 ตัว ใช้ได้เฉพาะ a–z 0–9 . _ -';
-  if (field === 'temporaryPassword' && value.length < PW_MIN) return 'รหัสผ่านชั่วคราวต้องยาวอย่างน้อย 10 ตัวอักษร';
+  if (field === 'temporaryPassword' && [...value].length < PASSWORD_MIN) return passwordRejectText('temporary', 'TOO_SHORT');
   return null;
 }
 
@@ -27,7 +26,7 @@ function serverFieldErrors(r: ApiFail): Partial<Record<Fields, string>> {
   const fe = r.error.fieldErrors ?? {};
   if (fe['displayName']) out.displayName = fieldMessage('displayName', '') ?? 'ชื่อที่แสดงไม่ถูกต้อง';
   if (fe['username']) out.username = (r.error.details as { reason?: string } | undefined)?.reason === 'TAKEN' ? 'ชื่อผู้ใช้นี้มีคนใช้แล้ว กรุณาเลือกชื่ออื่น' : 'ชื่อผู้ใช้ต้องยาว 3–32 ตัว ใช้ได้เฉพาะ a–z 0–9 . _ -';
-  if (fe['temporaryPassword']) out.temporaryPassword = 'รหัสผ่านชั่วคราวต้องยาวอย่างน้อย 10 ตัวอักษร';
+  if (fe['temporaryPassword']) out.temporaryPassword = passwordRejectText('temporary', (r.error.details as { reason?: string } | undefined)?.reason);
   return out;
 }
 
@@ -53,7 +52,7 @@ function PasswordField({ value, onChange, error, testId }: { value: string; onCh
       id={`${testId}-input`}
       label="รหัสผ่านชั่วคราว"
       required
-      hint="อย่างน้อย 10 ตัวอักษร · แจ้งรหัสนี้ให้พนักงาน ระบบจะให้ตั้งรหัสใหม่ตอนเข้าครั้งแรก"
+      hint={`อย่างน้อย ${PASSWORD_MIN} ตัวอักษร · แจ้งรหัสนี้ให้พนักงาน ระบบจะให้ตั้งรหัสใหม่ตอนเข้าครั้งแรก`}
       autoComplete="off"
       spellCheck={false}
       value={value}

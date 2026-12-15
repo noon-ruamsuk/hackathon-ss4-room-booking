@@ -1,8 +1,10 @@
 // Password policy (ID-04): at least 12 characters, at most 128, not on a small blocklist of common
 // passwords, and not containing the username. Rejection reasons are contract codes (PasswordRejectReason).
 import type { PasswordRejectReason } from '../contracts/api-types.ts';
+import { SECURITY_RULES } from '../domain/config.ts';
 
-export const PASSWORD_POLICY = { minLength: 12, maxLength: 128 } as const;
+/** minLength comes from the domain so the web form and the server cannot drift apart. */
+export const PASSWORD_POLICY = { minLength: SECURITY_RULES.passwordMinLength, maxLength: 128 } as const;
 
 /** Lower-case. Only entries of 12+ chars matter; shorter ones already fail the length rule. */
 const COMMON_PASSWORDS: ReadonlySet<string> = new Set([

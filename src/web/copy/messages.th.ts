@@ -1,6 +1,6 @@
 // Thai copy for every ReasonCode, in ONE place (docs/ux-flows.md §2.3, §2.4; docs/domain-contract.md §2.6).
 // The same text is used for the reason under a disabled chip and for the server error after submit.
-import type { ReasonCode } from '../../domain/index.ts';
+import { SECURITY_RULES, type ReasonCode } from '../../domain/index.ts';
 
 export interface MessageParams {
   date?: string; // already formatted Thai date
@@ -90,8 +90,8 @@ const FIELD_INVALID: Record<string, string> = {
   notes: 'หมายเหตุยาวได้ไม่เกิน 500 ตัวอักษร',
   username: 'ชื่อผู้ใช้ต้องยาว 3–32 ตัว ใช้ได้เฉพาะ a–z 0–9 . _ -',
   displayName: 'ชื่อที่แสดงยาวได้ไม่เกิน 60 ตัวอักษร',
-  temporaryPassword: 'รหัสผ่านชั่วคราวต้องยาวอย่างน้อย 10 ตัวอักษร',
-  newPassword: 'รหัสผ่านใหม่ต้องยาวอย่างน้อย 10 ตัวอักษร',
+  temporaryPassword: `รหัสผ่านชั่วคราวต้องยาวอย่างน้อย ${SECURITY_RULES.passwordMinLength} ตัวอักษร`,
+  newPassword: `รหัสผ่านใหม่ต้องยาวอย่างน้อย ${SECURITY_RULES.passwordMinLength} ตัวอักษร`,
   publicRef: 'รหัสการจองไม่ถูกต้อง',
   phoneLast4: 'กรุณากรอกเบอร์โทร 4 ตัวท้ายเป็นตัวเลข 4 หลัก',
   date: 'วันที่ไม่ถูกต้อง',
@@ -169,3 +169,21 @@ export const EVENT_LABEL: Record<string, string> = {
   CANCELLED: 'ยกเลิกการจอง',
   RELEASED_NO_SHOW: 'ปล่อยห้อง (ไม่มาตามนัด)',
 };
+
+/** Shortest password the server accepts (ID-04); forms check this before sending. */
+export const PASSWORD_MIN = SECURITY_RULES.passwordMinLength;
+
+/**
+ * Copy for a password the server rejected (fieldErrors.newPassword / temporaryPassword + details.reason,
+ * PasswordRejectReason in the contract). `which` names the field in the sentence.
+ */
+export function passwordRejectText(which: 'new' | 'temporary', reason: string | undefined): string {
+  const name = which === 'new' ? 'รหัสผ่านใหม่' : 'รหัสผ่านชั่วคราว';
+  switch (reason) {
+    case 'TOO_LONG': return `${name}ยาวได้ไม่เกิน 128 ตัวอักษร`;
+    case 'TOO_COMMON': return `${name}เดาง่ายเกินไป กรุณาตั้งรหัสอื่น`;
+    case 'CONTAINS_USERNAME': return `${name}ต้องไม่มีชื่อผู้ใช้อยู่ในรหัส`;
+    case 'SAME_AS_CURRENT': return 'รหัสผ่านใหม่ต้องไม่ซ้ำกับรหัสปัจจุบัน';
+    default: return `${name}ต้องยาวอย่างน้อย ${PASSWORD_MIN} ตัวอักษร`;
+  }
+}

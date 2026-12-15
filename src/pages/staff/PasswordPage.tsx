@@ -1,14 +1,13 @@
 // /staff/password (ux-flows §2.4 "ตั้งรหัสผ่านใหม่"). Forced when mustChangePassword, or opened from the account menu.
 import { useRef, useState, type FormEvent } from 'react';
 import { Alert, Button, ButtonGroup, Card, ErrorSummary, PageTitle, TextField, useToast } from '../../ui/index.ts';
-import { reasonText } from '../../web/copy/messages.th.ts';
+import { PASSWORD_MIN, passwordRejectText, reasonText } from '../../web/copy/messages.th.ts';
 import { Link, navigate, useLocation } from '../../web/router.tsx';
 import { sessionApi } from '../../web/api-client/index.ts';
 import { useSession } from '../../web/state/session.tsx';
 import { safeNext } from './admin/next.ts';
 import './admin/admin.css';
 
-const MIN = 10;
 type Field = 'current' | 'next' | 'confirm';
 
 export default function PasswordPage() {
@@ -34,7 +33,7 @@ export default function PasswordPage() {
     if (busy) return;
     const fe: Partial<Record<Field, string>> = {};
     if (!values.current) fe.current = 'กรุณากรอกรหัสผ่านปัจจุบัน';
-    if (values.next.length < MIN) fe.next = 'รหัสผ่านใหม่ต้องยาวอย่างน้อย 10 ตัวอักษร';
+    if ([...values.next].length < PASSWORD_MIN) fe.next = passwordRejectText('new', 'TOO_SHORT');
     if (!fe.next && values.confirm !== values.next) fe.confirm = 'รหัสผ่านใหม่ 2 ช่องไม่ตรงกัน';
     setErrors(fe);
     setFormError(null);
@@ -57,7 +56,7 @@ export default function PasswordPage() {
       return;
     }
     if (r.error.fieldErrors?.['newPassword']) {
-      setErrors({ next: 'รหัสผ่านใหม่ต้องยาวอย่างน้อย 10 ตัวอักษร' });
+      setErrors({ next: passwordRejectText('new', (r.error.details as { reason?: string } | undefined)?.reason) });
       setSummaryKey((k) => k + 1);
       return;
     }
@@ -95,7 +94,7 @@ export default function PasswordPage() {
             type="password"
             autoComplete="new-password"
             required
-            hint="อย่างน้อย 10 ตัวอักษร"
+            hint={`อย่างน้อย ${PASSWORD_MIN} ตัวอักษร`}
             value={values.next}
             error={errors.next ?? null}
             onChange={set('next')}
