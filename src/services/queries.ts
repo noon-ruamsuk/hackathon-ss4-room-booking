@@ -1,7 +1,7 @@
 // Read use cases (docs/domain-contract.md §2.6). Each runs in one synchronous call, so all its queries see
 // the same committed state (§2.7).
 import type {
-  ApprovalQueueEntry, BookingDetailResponse, CallQueueEntry, ClosedDateView, MetaResponse, ScheduleCounts,
+  ApprovalQueueEntry, BookingDetailResponse, CallQueueEntry, ClosedDateView, MetaResponse, PublicScheduleResult, ScheduleCounts,
   StaffBookingView, StaffScheduleResponse, WorkQueuesResponse,
 } from '../contracts/api-types.ts';
 import { validateLookupRequest, matchesPhoneLast4 } from '../domain/booking-rules.ts';
@@ -68,9 +68,12 @@ function snapshotFor(sql: SqlStorage, date: LocalDate, audience: ScheduleAudienc
 }
 
 /** Public day grid: no bookingId, PENDING shown as BOOKED (NFR06). */
-export function getPublicSchedule(deps: ServiceDeps, rawDate: unknown): ScheduleSnapshot {
+export function getPublicSchedule(deps: ServiceDeps, rawDate: unknown): PublicScheduleResult {
   const date = requireDate(rawDate);
-  return inReadTransaction(deps.storage, (sql) => snapshotFor(sql, date, 'PUBLIC').schedule);
+  return inReadTransaction(deps.storage, (sql) => {
+    const { schedule, closed } = snapshotFor(sql, date, 'PUBLIC');
+    return { schedule, closedLabel: closed ? closed.reason : null };
+  });
 }
 
 function callQueue(sql: SqlStorage, now: InstantMs): Booking[] {
@@ -101,7 +104,7 @@ export function getStaffSchedule(deps: ServiceDeps, viewer: Viewer, rawDate: unk
   });
 }
 
-export function getWorkQueues(deps: ServiceDeps, now: InstantMs): Omit<WorkQueuesResponse, 'serverNow'> {
+export function getWorkQueues(deps: ServiceDeps, actor: Actor, now: InstantMs): Omit<WorkQueuesResponse, 'serverNow'> {
   return inReadTransaction(deps.storage, (sql) => {
     const ctx = loadViewContext(sql);
     const isClosed = closedDatePredicate(allClosedDateValues(sql));
@@ -110,6 +113,7 @@ export function getWorkQueues(deps: ServiceDeps, now: InstantMs): Omit<WorkQueue
       ...toStaffBookingView(b, ctx),
       overdue: isApprovalOverdue(b, now, isClosed),
       businessMinutesWaiting: businessMinutesBetween(b.createdAt, now, isClosed),
+      allowedActions: allowedActions(b, now, actor),
     }));
     return { callQueue: calls, approvalQueue: approvals };
   });

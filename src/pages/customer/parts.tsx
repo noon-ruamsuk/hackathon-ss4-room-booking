@@ -42,6 +42,5 @@ export function BookingFacts({ b }: { b: PublicBookingView }) {
 }
 
 export function CustomerStatusBadge({ b }: { b: PublicBookingView }) {
-  // PublicBookingStatus has no `arrival` field, so "มาถึงแล้ว" cannot be shown yet (contract gap, see report).
   return <StatusBadge status={customerStatusOf(b.status)} testId="booking-status" />;
 }

@@ -65,21 +65,30 @@ export function recordPushFailure(sql: SqlStorage, id: number): void {
   sql.exec('UPDATE push_subscriptions SET failure_count = failure_count + 1 WHERE subscription_id = ?', id);
 }
 
-/** Subscriptions of active staff in the given audience, excluding the actor. */
+/**
+ * Subscriptions of active staff in the given audience, excluding the actor and anyone who switched push off for
+ * this notification type (push_preferences, §2.9.5).
+ */
 export function subscriptionsForAudience(
   sql: SqlStorage,
   audience: string,
   recipientStaffId: string | null,
   actorStaffId: string | null,
+  type: string,
 ): PushSubscriptionRow[] {
   return sql.exec<PushSubscriptionRow>(
     `SELECT p.* FROM push_subscriptions p JOIN staff s ON s.staff_id = p.staff_id
      WHERE s.is_active = 1
        AND (? = 'ALL_STAFF' OR (? = 'OWNER_ONLY' AND s.role = 'OWNER') OR s.staff_id = ?)
        AND (? IS NULL OR s.staff_id <> ?)
+       AND NOT EXISTS (SELECT 1 FROM push_preferences pp WHERE pp.staff_id = s.staff_id AND pp.type = ? AND pp.enabled = 0)
      ORDER BY p.subscription_id`,
-    audience, audience, recipientStaffId, actorStaffId, actorStaffId,
+    audience, audience, recipientStaffId, actorStaffId, actorStaffId, type,
   ).toArray();
+}
+
+export function getSubscriptionById(sql: SqlStorage, id: number): PushSubscriptionRow | null {
+  return sql.exec<PushSubscriptionRow>('SELECT * FROM push_subscriptions WHERE subscription_id = ?', id).toArray()[0] ?? null;
 }
 
 /** Daily cleanup (§2.9.4): inactive accounts, and >= 5 failures with no success in 7 days. */

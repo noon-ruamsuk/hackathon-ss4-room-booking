@@ -200,5 +200,23 @@ const M3_SECURITY: Migration = {
   ],
 };
 
-export const MIGRATIONS: readonly Migration[] = [M1_CORE, M2_NOTIFICATIONS, M3_SECURITY];
+const M4_REPLAY_AND_PUSH_PREFS: Migration = {
+  version: 4,
+  name: 'staff mutation replay by Idempotency-Key (§2.6) and per-type push preferences (§2.9.5)',
+  statements: [
+    // The event a successful staff mutation recorded, so a resend with the same key returns the same answer.
+    `ALTER TABLE booking_requests ADD COLUMN event_id INTEGER REFERENCES booking_events(event_id)`,
+    // Absent row = push on (default). Only "off" changes behaviour; the bell always shows every type.
+    `CREATE TABLE push_preferences (
+      staff_id TEXT NOT NULL REFERENCES staff(staff_id),
+      type TEXT NOT NULL CHECK (type IN ('NEW_WEB_BOOKING','APPROVAL_REQUESTED','APPROVAL_OVERDUE',
+                                         'UNCONFIRMED_SOON','BOOKING_CHANGED_BY_OTHER','CLOSED_DATE_IMPACT')),
+      enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),
+      updated_at_utc TEXT NOT NULL,
+      PRIMARY KEY (staff_id, type)
+    ) STRICT, WITHOUT ROWID`,
+  ],
+};
+
+export const MIGRATIONS: readonly Migration[] = [M1_CORE, M2_NOTIFICATIONS, M3_SECURITY, M4_REPLAY_AND_PUSH_PREFS];
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.length;

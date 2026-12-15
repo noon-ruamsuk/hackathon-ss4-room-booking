@@ -176,6 +176,13 @@ export interface MutationInput {
   bookingId: number;
   body: unknown;
   receivedAt: InstantMs;
+  /** Optional Idempotency-Key (§2.6): a resend with the same key + body returns the first answer, replayed. */
+  request?: { key: string; payloadHash: string } | null;
+}
+
+/** Staff mutation keys are per account, operation and booking. */
+export function mutationScope(actor: StaffActor, op: BookingOperation, bookingId: number): string {
+  return `STAFF:${actor.staffId}:${op}:${bookingId}`;
 }
 
 function bodyOf(body: unknown): Record<string, unknown> {
@@ -209,12 +216,15 @@ interface Finish {
   changes: unknown;
 }
 
-function finish(deps: ServiceDeps, sql: SqlStorage, ctx: ViewContext, input: MutationInput, before: Booking, f: Finish): MutationResult {
+function finish(deps: ServiceDeps, sql: SqlStorage, ctx: ViewContext, input: MutationInput & { op: BookingOperation }, before: Booking, f: Finish): MutationResult {
   const after = getBooking(sql, before.bookingId) as Booking;
   const eventId = recordBookingEvent(sql, deps.events, {
     action: f.action, actor: input.actor, before, after, reasonCode: f.reasonCode, noticeClass: f.noticeClass,
     requestedAt: input.receivedAt, recordedAt: deps.clock.now(), changes: f.changes,
   });
+  if (input.request) {
+    insertRequest(sql, mutationScope(input.actor, input.op, before.bookingId), input.request.key, input.request.payloadHash, before.bookingId, input.receivedAt, eventId);
+  }
   deps.faults.hit('beforeCommit');
   const event = toEventView(getBookingEvent(sql, eventId) as NonNullable<ReturnType<typeof getBookingEvent>>, ctx);
   const result: MutationResult = { booking: toStaffBookingView(after, ctx), event, replayed: false };
@@ -222,7 +232,22 @@ function finish(deps: ServiceDeps, sql: SqlStorage, ctx: ViewContext, input: Mut
   return result;
 }
 
-export function mutateBooking(deps: ServiceDeps, op: BookingOperation, input: MutationInput): MutationResult {
+/** The first answer of a staff mutation, rebuilt from its stored event (current booking state). */
+function replayMutation(sql: SqlStorage, ctx: ViewContext, scope: string, req: { key: string; payloadHash: string }): MutationResult | null {
+  const prior = findRequest(sql, scope, req.key);
+  if (!prior) return null;
+  if (prior.payload_hash !== req.payloadHash) fail({ code: 'IDEMPOTENCY_KEY_REUSED' });
+  const booking = getBooking(sql, prior.booking_id as number) as Booking;
+  const row = prior.event_id === null ? null : getBookingEvent(sql, prior.event_id);
+  if (!row) fail({ code: 'IDEMPOTENCY_KEY_REUSED' }); // a create key sent to a mutation route
+  const event = toEventView(row, ctx);
+  const result: MutationResult = { booking: toStaffBookingView(booking, ctx), event, replayed: true };
+  if (event.noticeClass !== null) result.noticeClass = event.noticeClass;
+  return result;
+}
+
+export function mutateBooking(deps: ServiceDeps, op: BookingOperation, mutation: MutationInput): MutationResult {
+  const input = { ...mutation, op };
   const now = input.receivedAt;
   const body = bodyOf(input.body);
   // Owner-only check first, like requireRole('OWNER') before the booking is loaded (AC-03).
@@ -231,6 +256,10 @@ export function mutateBooking(deps: ServiceDeps, op: BookingOperation, input: Mu
 
   return inWriteTransaction(deps.storage, (sql) => {
     const ctx = loadViewContext(sql);
+    if (input.request) {
+      const replayed = replayMutation(sql, ctx, mutationScope(input.actor, op, input.bookingId), input.request);
+      if (replayed) return replayed;
+    }
     const b = loadForUpdate(sql, ctx, input.bookingId, expectedVersion);
     const update = (patch: BookingPatch) => updateWithVersion(sql, b.bookingId, expectedVersion, patch, now);
 

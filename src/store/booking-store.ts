@@ -4,8 +4,8 @@
 import { DurableObject } from 'cloudflare:workers';
 import type {
   BookingDetailResponse, ClosedDateView, CreateClosedDateResponse, ListAuditResponse,
-  ListNotificationsResponse, ListPushSubscriptionsResponse, MarkReadResponse, MetaResponse, PushTestResponse,
-  ReopenClosedDateResponse, ScheduleSnapshot, SessionUser, StaffBookingView, StaffScheduleResponse, StaffUserView,
+  ListNotificationsResponse, ListPushSubscriptionsResponse, MarkReadResponse, MetaResponse, PublicScheduleResult, PushPreferencesView, PushTestResponse,
+  ReopenClosedDateResponse, SessionUser, StaffBookingView, StaffScheduleResponse, StaffUserView,
   UnreadCountResponse, VapidKeyResponse, WorkQueuesResponse,
 } from '../contracts/api-types.ts';
 import { DomainException, type DomainError } from '../domain/errors.ts';
@@ -31,8 +31,8 @@ import { createEventBus } from '../services/events.ts';
 import { createFaults, isFaultPoint, noFaults, type Faults } from '../services/faults.ts';
 import { createConsoleLogger, type Logger } from '../services/log.ts';
 import {
-  createSubscription, deleteSubscription, drainPush, listDevices, listNotifications, markRead, registerNotifications,
-  runSweep, sendTestPush, unreadWithLatest, type DrainState, type PushGateway,
+  createSubscription, deleteSubscription, deleteSubscriptionOfViewer, drainPush, getPushPreferences, listDevices, listNotifications,
+  markRead, registerNotifications, runSweep, sendTestPush, setPushPreference, unreadWithLatest, type DrainState, type PushGateway,
 } from '../services/notifications/index.ts';
 import {
   getBookingDetail, getClosedDateImpact, getMeta as getMetaView, getPublicSchedule, getStaffSchedule, getWorkQueues,
@@ -184,7 +184,7 @@ export class BookingStore extends DurableObject<AppEnv> {
     return this.run(meta, (now) => getMetaView(this.deps, now));
   }
 
-  async getPublicSchedule(meta: RequestMeta, date: string | undefined): Promise<RpcResult<ScheduleSnapshot>> {
+  async getPublicSchedule(meta: RequestMeta, date: string | undefined): Promise<RpcResult<PublicScheduleResult>> {
     return this.run(meta, () => getPublicSchedule(this.deps, date));
   }
 
@@ -251,7 +251,7 @@ export class BookingStore extends DurableObject<AppEnv> {
   }
 
   async getWorkQueues(claim: SessionClaim | null, meta: RequestMeta): Promise<RpcResult<Omit<WorkQueuesResponse, 'serverNow'>>> {
-    return this.staff(claim, meta, {}, (_s, _v, now) => getWorkQueues(this.deps, now));
+    return this.staff(claim, meta, {}, (s, _v, now) => getWorkQueues(this.deps, actorOf(s), now));
   }
 
   async getBookingDetail(claim: SessionClaim | null, meta: RequestMeta, bookingId: number): Promise<RpcResult<Omit<BookingDetailResponse, 'serverNow'>>> {
@@ -264,8 +264,10 @@ export class BookingStore extends DurableObject<AppEnv> {
       createBooking(this.deps, { actor: actorOf(s), idempotencyKey, payloadHash, body, receivedAt: now }), this.kickPush);
   }
 
-  async mutateBooking(claim: SessionClaim | null, meta: RequestMeta, op: BookingOperation, bookingId: number, body: unknown): Promise<RpcResult<MutationResult>> {
-    return this.staff(claim, meta, {}, (s, _v, now) => mutateBooking(this.deps, op, { actor: actorOf(s), bookingId, body, receivedAt: now }), this.kickPush);
+  /** `idempotencyKey` is optional on these routes (§2.6); when sent, a resend replays the first answer. */
+  async mutateBooking(claim: SessionClaim | null, meta: RequestMeta, op: BookingOperation, bookingId: number, body: unknown, idempotencyKey: string | null = null): Promise<RpcResult<MutationResult>> {
+    const request = idempotencyKey === null ? null : { key: idempotencyKey, payloadHash: await hashPayload(body) };
+    return this.staff(claim, meta, {}, (s, _v, now) => mutateBooking(this.deps, op, { actor: actorOf(s), bookingId, body, receivedAt: now, request }), this.kickPush);
   }
 
   // -------------------------------------------------------------------------------------------
@@ -340,6 +342,28 @@ export class BookingStore extends DurableObject<AppEnv> {
       this.requirePush();
       inWriteTransaction(this.ctx.storage, (sql) => deleteSubscription(sql, viewer, body));
       return null;
+    });
+  }
+
+  async deletePushSubscriptionById(claim: SessionClaim | null, meta: RequestMeta, subscriptionId: string): Promise<RpcResult<null>> {
+    return this.staff(claim, meta, {}, (_s, viewer) => {
+      this.requirePush();
+      inWriteTransaction(this.ctx.storage, (sql) => deleteSubscriptionOfViewer(sql, viewer, subscriptionId));
+      return null;
+    });
+  }
+
+  async getPushPreferences(claim: SessionClaim | null, meta: RequestMeta): Promise<RpcResult<PushPreferencesView>> {
+    return this.staff(claim, meta, {}, (_s, viewer) => {
+      this.requireNotifications();
+      return inReadTransaction(this.ctx.storage, (sql) => getPushPreferences(sql, viewer));
+    });
+  }
+
+  async setPushPreference(claim: SessionClaim | null, meta: RequestMeta, body: unknown): Promise<RpcResult<PushPreferencesView>> {
+    return this.staff(claim, meta, {}, (_s, viewer, now) => {
+      this.requireNotifications();
+      return inWriteTransaction(this.ctx.storage, (sql) => setPushPreference(sql, viewer, body, now));
     });
   }
 

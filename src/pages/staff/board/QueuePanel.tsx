@@ -11,9 +11,8 @@ import { formatDate, formatPhone, formatTimeRange } from '../../../web/format.ts
 import { Link } from '../../../web/router.tsx';
 import type { Resource } from '../../../web/state/resource.ts';
 import { useOnline } from '../../../web/state/resource.ts';
-import { useSession } from '../../../web/state/session.tsx';
 import { BookingActionDialog, type DialogOutcome } from '../booking/ActionDialogs.tsx';
-import { TOAST, detailHref, mutationErrorText, roomLabel } from '../booking/model.ts';
+import { TOAST, actionReasonText, detailHref, mutationErrorText, roomLabel } from '../booking/model.ts';
 import { useStaffMutation } from '../booking/useStaffMutation.ts';
 
 /** One-press "ลูกค้ายืนยันแล้ว" (NFR02: no dialog). Errors show inline under the button. */
@@ -98,12 +97,10 @@ function waitingText(mins: number): string {
 }
 
 export function ApprovalQueueList({ items, serverNow, onChanged }: { items: readonly ApprovalQueueEntry[]; serverNow: string; onChanged: (b: StaffBookingView) => void }) {
-  const { user } = useSession();
   const online = useOnline();
   const toast = useToast();
   const [open, setOpen] = useState<{ kind: 'approve' | 'reject'; b: ApprovalQueueEntry } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const isOwner = user?.role === 'OWNER';
   if (items.length === 0) return <EmptyState title="ไม่มีรายการรอร้านอนุมัติ" icon="checkCircle" />;
 
   function onOutcome(o: DialogOutcome) {
@@ -125,7 +122,9 @@ export function ApprovalQueueList({ items, serverNow, onChanged }: { items: read
       {error ? <Alert tone="error" role="alert" testId="approval-error">{error}</Alert> : null}
       <ul className="ui-list" data-testid="approval-queue">
         {items.map((b) => {
-          const reason = !isOwner ? COPY.ownerOnlyHint : !online ? COPY.offline : null;
+          // Server decides (gap e): FORBIDDEN for STAFF, ALREADY_STARTED once the start has passed, …
+          const allowed = b.allowedActions.approve;
+          const reason = !allowed.allowed ? actionReasonText('approve', allowed, b) : !online ? COPY.offline : null;
           return (
             <li key={b.bookingId} className="ui-list-row" data-testid={`approval-row-${b.bookingId}`}>
               <div className="ui-list-row__main">

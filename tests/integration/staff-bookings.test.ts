@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createFixedClock } from '../../src/services/clock.ts';
 import { createBooking } from '../../src/services/bookings.ts';
 import {
-  api, claimsOf, createStaff, detail, DRAFT, expectInvariants, inStore, loginOwner, mutate, reset, setClock, setFault,
+  api, claimsOf, createStaff, detail, DRAFT, expectInvariants, inStore, loginOwner, mutate, newKey, reset, setClock, setFault,
   sqlAll, staffBook, staffSchedule, webBook,
 } from './helpers.ts';
 
@@ -310,5 +310,74 @@ describe('H15: requested_at = receivedAt even when commit is later', () => {
     });
     const rows = await sqlAll<{ requested_at_utc: string; recorded_at_utc: string }>('SELECT requested_at_utc, recorded_at_utc FROM booking_events WHERE booking_id = ?', result.booking.bookingId);
     expect(rows[0]).toEqual({ requested_at_utc: '2026-12-15T02:00:00Z', recorded_at_utc: '2026-12-15T02:05:00Z' });
+  });
+});
+
+describe('staff mutation replay by Idempotency-Key (gap f, §2.6)', () => {
+  it('a resend with the same key returns the first answer (replayed) instead of STALE_VERSION; one event only', async () => {
+    const owner = await loginOwner();
+    const created = await staffBook(owner, { ...DRAFT, date: '2026-12-17' });
+    const id: number = created.body.booking.bookingId;
+    const key = newKey();
+    const call = () => api(`/api/staff/bookings/${id}/cancel`, { cookie: owner, body: { expectedVersion: 1, reasonCode: 'CUSTOMER_BUSY' }, idempotencyKey: key });
+    const first = await call();
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    expect(first.body.replayed).toBe(false);
+    const again = await call();
+    expect(again.status, JSON.stringify(again.body)).toBe(200);
+    expect(again.body.replayed).toBe(true);
+    expect(again.body.event.eventId).toBe(first.body.event.eventId);
+    expect(again.body.noticeClass).toBe(first.body.noticeClass);
+    expect(again.body.booking.status.lifecycle).toBe('CANCELLED');
+    expect(await sqlAll(`SELECT * FROM booking_events WHERE booking_id = ? AND action = 'CANCELLED'`, id)).toHaveLength(1);
+    // Without a key the same body is a new request and meets STALE_VERSION (unchanged behaviour).
+    const noKey = await mutate(owner, id, 'cancel', { expectedVersion: 1, reasonCode: 'CUSTOMER_BUSY' });
+    expect(noKey.body.error.code).toBe('STALE_VERSION');
+  });
+
+  it('same key with another body -> IDEMPOTENCY_KEY_REUSED; keys are per operation; malformed key -> 400', async () => {
+    const owner = await loginOwner();
+    const created = await staffBook(owner, { ...DRAFT, date: '2026-12-17' });
+    const id: number = created.body.booking.bookingId;
+    const key = newKey();
+    expect((await api(`/api/staff/bookings/${id}/confirmation`, { cookie: owner, body: { expectedVersion: 1 }, idempotencyKey: key })).status).toBe(200);
+    const reused = await api(`/api/staff/bookings/${id}/confirmation`, { cookie: owner, body: { expectedVersion: 2 }, idempotencyKey: key });
+    expect(reused.status).toBe(409);
+    expect(reused.body.error.code).toBe('IDEMPOTENCY_KEY_REUSED');
+    // The same key on another operation is a different request (scope = staff + op + booking).
+    const other = await api(`/api/staff/bookings/${id}/cancel`, { cookie: owner, body: { expectedVersion: 2, reasonCode: 'CUSTOMER_BUSY' }, idempotencyKey: key });
+    expect(other.status, JSON.stringify(other.body)).toBe(200);
+    const bad = await api(`/api/staff/bookings/${id}/cancel`, { cookie: owner, body: { expectedVersion: 3, reasonCode: 'CUSTOMER_BUSY' }, idempotencyKey: 'short' });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.details.reason).toBe('IDEMPOTENCY_KEY_INVALID');
+  });
+
+  it('a failed mutation stores no key: after a fault the same key can succeed', async () => {
+    const owner = await loginOwner();
+    const created = await staffBook(owner, { ...DRAFT, date: '2026-12-17' });
+    const id: number = created.body.booking.bookingId;
+    const key = newKey();
+    await setFault('beforeCommit');
+    const failed = await api(`/api/staff/bookings/${id}/confirmation`, { cookie: owner, body: { expectedVersion: 1 }, idempotencyKey: key });
+    expect(failed.status).toBe(500);
+    await setFault(null);
+    const ok = await api(`/api/staff/bookings/${id}/confirmation`, { cookie: owner, body: { expectedVersion: 1 }, idempotencyKey: key });
+    expect(ok.status).toBe(200);
+    expect(ok.body.replayed).toBe(false);
+  });
+});
+
+describe('approval queue allowedActions (gap e)', () => {
+  it('OWNER sees approve allowed; STAFF sees FORBIDDEN; after the start it is ALREADY_STARTED', async () => {
+    const owner = await loginOwner();
+    const staff = await createStaff(owner);
+    await staffBook(owner, { ...DRAFT, date: '2027-01-20' }); // +36 days -> PENDING
+    const o = await api('/api/staff/queues', { cookie: owner });
+    expect(o.body.approvalQueue[0].allowedActions.approve).toEqual({ allowed: true, reason: null });
+    const s = await api('/api/staff/queues', { cookie: staff.cookie });
+    expect(s.body.approvalQueue[0].allowedActions.approve).toEqual({ allowed: false, reason: 'FORBIDDEN' });
+    await setClock('2027-01-20T03:05:00Z'); // 10:05, after the 10:00 start
+    const late = await api('/api/staff/queues', { cookie: owner });
+    expect(late.body.approvalQueue[0].allowedActions.approve).toEqual({ allowed: false, reason: 'ALREADY_STARTED' });
   });
 });

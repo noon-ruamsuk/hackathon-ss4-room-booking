@@ -5,7 +5,7 @@ import { DomainException } from '../../domain/errors.ts';
 import { validatePushSubscription } from '../../domain/notifications.ts';
 import type { InstantMs } from '../../domain/types.ts';
 import {
-  deleteSubscriptionById, getSubscriptionByEndpoint, listSubscriptionsByStaff, trimSubscriptions, upsertSubscription,
+  deleteSubscriptionById, getSubscriptionByEndpoint, getSubscriptionById, listSubscriptionsByStaff, trimSubscriptions, upsertSubscription,
 } from '../../data/repos/push-subscriptions.ts';
 import type { Viewer } from '../../data/repos/notifications.ts';
 
@@ -37,6 +37,17 @@ export function deleteSubscription(sql: SqlStorage, viewer: Viewer, body: unknow
   const endpoint = typeof body === 'object' && body !== null ? (body as Record<string, unknown>)['endpoint'] : undefined;
   if (typeof endpoint !== 'string' || endpoint === '') throw new DomainException({ code: 'REQUIRED_FIELD', fieldErrors: { endpoint: 'REQUIRED_FIELD' } });
   const row = getSubscriptionByEndpoint(sql, endpoint);
+  if (!row || row.staff_id !== viewer.staffId) throw new DomainException({ code: 'NOT_FOUND' });
+  deleteSubscriptionById(sql, row.subscription_id);
+}
+
+/**
+ * DELETE /api/staff/push/subscriptions/:id (gap d): remove one of the caller's OTHER devices from the settings
+ * page (only the device itself knows its endpoint). Another account's id or an unknown id -> NOT_FOUND.
+ */
+export function deleteSubscriptionOfViewer(sql: SqlStorage, viewer: Viewer, rawId: string): void {
+  const id = /^\d{1,12}$/.test(rawId) ? Number(rawId) : null;
+  const row = id === null ? null : getSubscriptionById(sql, id);
   if (!row || row.staff_id !== viewer.staffId) throw new DomainException({ code: 'NOT_FOUND' });
   deleteSubscriptionById(sql, row.subscription_id);
 }

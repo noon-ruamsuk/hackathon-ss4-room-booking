@@ -48,6 +48,7 @@ export const ALLOW = {
   markRead: { keys: ['ids', 'all', 'upToId'] },
   pushSubscribe: { keys: ['endpoint', 'keys', 'expirationTime', 'uaLabel'], nested: { keys: ['p256dh', 'auth'] } },
   pushUnsubscribe: { keys: ['endpoint'] },
+  pushPreference: { keys: ['type', 'enabled'] },
   empty: { keys: [] },
   approval: { keys: ['expectedVersion', 'decision'] },
   confirmation: { keys: ['expectedVersion'] },
@@ -66,5 +67,13 @@ const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9_-]{16,64}$/;
 export function idempotencyKeyOf(c: Ctx): string | Response {
   const key = c.req.header('Idempotency-Key');
   if (!key || !IDEMPOTENCY_KEY_RE.test(key)) return errorJson(c, { code: 'INVALID_FIELD', details: { reason: 'IDEMPOTENCY_KEY_REQUIRED' } });
+  return key;
+}
+
+/** Optional key (staff mutations, §2.6): absent -> null; present but malformed -> 400 like the required case. */
+export function optionalIdempotencyKeyOf(c: Ctx): string | null | Response {
+  const key = c.req.header('Idempotency-Key');
+  if (key === undefined) return null;
+  if (!IDEMPOTENCY_KEY_RE.test(key)) return errorJson(c, { code: 'INVALID_FIELD', details: { reason: 'IDEMPOTENCY_KEY_INVALID' } });
   return key;
 }

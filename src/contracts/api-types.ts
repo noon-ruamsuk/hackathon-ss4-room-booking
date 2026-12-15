@@ -139,6 +139,17 @@ export interface MetaResponse extends WithServerNow {
 /** GET /api/public/schedule?date=YYYY-MM-DD -> 200. Cells have no bookingId; no PENDING_APPROVAL state. */
 export interface PublicScheduleResponse extends WithServerNow {
   schedule: ScheduleSnapshot;
+  /**
+   * The shop's label for a special closed date (the reason the owner typed, which the closed-date form says
+   * customers will see), e.g. "ปิดปรับปรุงห้อง". null when the day is open or closed only because it is Sunday.
+   */
+  closedLabel: string | null;
+}
+
+/** What the store returns for GET /api/public/schedule before the public projection. */
+export interface PublicScheduleResult {
+  schedule: ScheduleSnapshot;
+  closedLabel: string | null;
 }
 
 /**
@@ -162,6 +173,8 @@ export interface PublicBookingStatus {
   lifecycle: Lifecycle;
   approval: Approval; // web bookings are always NOT_REQUIRED
   confirmation: Confirmation;
+  /** Own booking only (ref + phone matched, or the creator's response), so /status can say "มาถึงแล้ว". */
+  arrival: Arrival;
 }
 
 /** The customer's own booking. customerNameMasked keeps the first character of each word, e.g. "ส*** ใ***". */
@@ -350,7 +363,12 @@ export interface StaffScheduleResponse extends WithServerNow {
 }
 
 export type CallQueueEntry = StaffBookingView & { releasable: boolean };
-export type ApprovalQueueEntry = StaffBookingView & { overdue: boolean; businessMinutesWaiting: number };
+/**
+ * `allowedActions` (gap e) is computed for the viewer with serverNow by the same domain guards as the detail, so the
+ * queue can show approve/reject disabled with the reason (FORBIDDEN for STAFF -> "เฉพาะเจ้าของร้าน") without
+ * opening each booking.
+ */
+export type ApprovalQueueEntry = StaffBookingView & { overdue: boolean; businessMinutesWaiting: number; allowedActions: AllowedActions };
 
 /** GET /api/staff/queues -> 200 */
 export interface WorkQueuesResponse extends WithServerNow {
@@ -489,6 +507,23 @@ export interface PushDeviceView {
   failureCount: number;
   isThisDevice: boolean; // compared with the ?endpoint= query when sent
 }
+/**
+ * GET /api/staff/notifications/preferences -> 200, PUT { type, enabled } -> 200 (same shape). Per account.
+ * `preferences[type]` = may this type pop up on my devices (default true). `available[type]` = false for types
+ * the account never receives (owner-only types for STAFF); those are always false and PUT answers 403 FORBIDDEN.
+ * The bell list is never filtered.
+ */
+export interface PushPreferencesView {
+  preferences: Record<NotificationType, boolean>;
+  available: Record<NotificationType, boolean>;
+}
+export interface PushPreferencesResponse extends WithServerNow, PushPreferencesView {}
+export interface UpdatePushPreferenceRequest {
+  type: NotificationType;
+  enabled: boolean;
+}
+/** DELETE /api/staff/push/subscriptions/:subscriptionId -> 204 (own device only, else 404 NOT_FOUND). */
+
 /** GET /api/staff/push/subscriptions[?endpoint=] -> 200 (own devices only) */
 export interface ListPushSubscriptionsResponse extends WithServerNow {
   devices: PushDeviceView[];

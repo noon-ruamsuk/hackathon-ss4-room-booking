@@ -34,6 +34,10 @@ pushRoutes.delete('/subscriptions', async (c) => {
   return reply<null>(c, (s, m) => s.deletePushSubscription(claimOf(c), m, body), () => c.body(null, 204));
 });
 
+// Remove one of my other devices by id (gap d); the device itself can still use DELETE with its endpoint.
+pushRoutes.delete('/subscriptions/:id', (c) =>
+  reply<null>(c, (s, m) => s.deletePushSubscriptionById(claimOf(c), m, c.req.param('id')), () => c.body(null, 204)));
+
 pushRoutes.post('/test', async (c) => {
   const body = await readJson(c, ALLOW.empty);
   if (body instanceof Response) return body;

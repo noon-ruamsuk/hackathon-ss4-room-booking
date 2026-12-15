@@ -21,7 +21,7 @@ export function toPublicBookingView(b: StaffBookingView): PublicBookingView {
     end: b.end,
     partySize: b.partySize,
     customerNameMasked: maskName(b.customerName),
-    status: { lifecycle: b.status.lifecycle, approval: b.status.approval, confirmation: b.status.confirmation },
+    status: { lifecycle: b.status.lifecycle, approval: b.status.approval, confirmation: b.status.confirmation, arrival: b.status.arrival },
   };
 }
 

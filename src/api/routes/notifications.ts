@@ -1,6 +1,6 @@
 // Bell (§2.9.5). 404 when FEATURE_NOTIFICATIONS != 1 (the store refuses too).
 import { Hono } from 'hono';
-import type { ListNotificationsResponse, MarkReadResponse, UnreadCountResponse } from '../../contracts/api-types.ts';
+import type { ListNotificationsResponse, MarkReadResponse, PushPreferencesView, UnreadCountResponse } from '../../contracts/api-types.ts';
 import { claimOf } from '../auth.ts';
 import { ALLOW, readJson } from '../body.ts';
 import type { HonoEnv } from '../context.ts';
@@ -31,3 +31,13 @@ notificationRoutes.post('/read', async (c) => {
 
 notificationRoutes.get('/unread-count', (c) =>
   reply<Omit<UnreadCountResponse, 'serverNow'>>(c, (s, m) => s.getUnreadCount(claimOf(c), m), (v) => ({ ...v })));
+
+// Per-type push preferences (gap c). Only filters Web Push; the bell keeps every type.
+notificationRoutes.get('/preferences', (c) =>
+  reply<PushPreferencesView>(c, (s, m) => s.getPushPreferences(claimOf(c), m), (v) => ({ ...v })));
+
+notificationRoutes.put('/preferences', async (c) => {
+  const body = await readJson(c, ALLOW.pushPreference);
+  if (body instanceof Response) return body;
+  return reply<PushPreferencesView>(c, (s, m) => s.setPushPreference(claimOf(c), m, body), (v) => ({ ...v }));
+});

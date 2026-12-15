@@ -242,7 +242,7 @@ function AddClosedDate({ today, existing, ownerReason, onCreated }: {
             id="closed-reason"
             label="ชื่อวันปิด"
             required={false}
-            hint="เช่น หยุดปีใหม่ · ไม่เกิน 100 ตัวอักษร"
+            hint="เช่น หยุดปีใหม่ · ลูกค้าเห็นข้อความนี้บนหน้าจอง · ไม่เกิน 100 ตัวอักษร"
             maxLength={REASON_MAX + 20}
             value={reason}
             error={reasonError}

@@ -49,7 +49,7 @@ export default function DetailsPage() {
     if (!s) return null;
     if (!s.schedule.rooms.some((r) => r.roomId === sel.roomId)) return 'ไม่พบห้องที่เลือก กรุณาเลือกห้องใหม่';
     const start = getStartOptions(s.schedule, sel.roomId, sel.date, s.serverNow, 'WEB').find((o) => o.start === sel.start);
-    const ctx = { schedule: s.schedule, roomId: sel.roomId, date: sel.date, start: sel.start, serverNow: s.serverNow, channel: 'WEB' as const };
+    const ctx = { schedule: s.schedule, roomId: sel.roomId, date: sel.date, start: sel.start, serverNow: s.serverNow, channel: 'WEB' as const, closedLabel: s.closedLabel ?? undefined };
     if (!start) return reasonText('INVALID_SLOT_MINUTE');
     if (start.reason) return messageFor(start.reason, ctx);
     const end = getEndOptions(s.schedule, sel.roomId, sel.date, sel.start, s.serverNow, 'WEB').find((o) => o.end === sel.end);
@@ -93,7 +93,7 @@ export default function DetailsPage() {
     setSummary((s) => ({ items, key: s.key + 1 }));
   }
 
-  function applyServerError(fail: ApiFail) {
+  async function applyServerError(fail: ApiFail) {
     const code = fail.error.code;
     if (code === 'OUTCOME_UNKNOWN') {
       setBanner({ kind: 'unknown', stillUnknown: banner?.kind === 'unknown' });
@@ -122,7 +122,15 @@ export default function DetailsPage() {
       setBanner({ kind: 'notSaved' });
       return;
     }
-    setBanner({ kind: 'error', text: reasonText(code as ReasonCode, {}, 'customer') });
+    // Rule errors (closed date, lead time, past time…) get the same wording as the picker, with the date and
+    // the earliest start, and the day is reloaded so "เลือกเวลาใหม่" shows the new state.
+    const fresh = fail.status === 422 ? await publicApi.schedule(sel.date) : null;
+    const s = fresh?.ok ? fresh.data : schedule.data;
+    const text = s && fail.serverNow
+      ? messageFor(code as ReasonCode, { schedule: s.schedule, roomId: sel.roomId, date: sel.date, start: sel.start, serverNow: fail.serverNow, channel: 'WEB', closedLabel: s.closedLabel ?? undefined })
+      : reasonText(code as ReasonCode, {}, 'customer');
+    if (fail.status === 422) void schedule.reload();
+    setBanner({ kind: 'error', text });
   }
 
   async function submit(e?: FormEvent) {
@@ -145,14 +153,15 @@ export default function DetailsPage() {
     };
     setSending(true);
     const r = await publicApi.createBooking(body, d.idempotencyKey as string);
-    setSending(false);
     if (r.ok) {
+      setSending(false);
       saveResult({ booking: r.data.booking, capacityWarning: r.data.capacityWarning, savedAt: r.data.serverNow });
       clearDraft();
       navigate(`/book/done/${encodeURIComponent(r.data.booking.publicRef)}`, { replace: true });
       return;
     }
-    applyServerError(r);
+    await applyServerError(r);
+    setSending(false);
   }
 
   if (!wellFormed || (selectionError && !banner)) {

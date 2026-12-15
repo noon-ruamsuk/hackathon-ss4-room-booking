@@ -75,7 +75,7 @@ function TypeSwitches() {
       setErrorFor(type);
       return;
     }
-    setPrefs((p) => (p && p.available ? { available: true, prefs: { ...p.prefs, [type]: next } } : p));
+    setPrefs((p) => (p && p.available ? { ...p, prefs: { ...p.prefs, [type]: next } } : p));
     setNote(`${next ? 'เปิด' : 'ปิด'}การเด้งบนเครื่องเรื่อง "${TYPE_UI[type].label}" แล้ว`);
   }
 
@@ -91,7 +91,7 @@ function TypeSwitches() {
             {!prefs.available ? <Alert tone="neutral" role="none" testId="push-prefs-unavailable">{prefs.reason}</Alert> : null}
             {SETTINGS_ORDER.map((type) => {
               const ui = TYPE_UI[type];
-              const ownerBlocked = ui.ownerOnly && !isOwner;
+              const ownerBlocked = (ui.ownerOnly && !isOwner) || (prefs.available && prefs.receivable[type] === false);
               const reason = ownerBlocked ? 'เฉพาะเจ้าของร้าน · พนักงานไม่ได้รับเรื่องนี้' : !prefs.available ? 'ยังเปลี่ยนไม่ได้' : null;
               const checked = ownerBlocked ? false : prefs.available ? prefs.prefs[type] !== false : true;
               return (
@@ -134,8 +134,8 @@ function Devices({ reloadKey, onThisDeviceRemoved }: { reloadKey: number; onThis
     if (d.isThisDevice) {
       ok = await disablePush();
     } else {
-      // The API deletes by endpoint, and only the browser that owns a subscription knows its endpoint.
-      ok = false;
+      // Another device of mine (lost phone, old browser): removed by its id (gap d).
+      ok = (await notificationsApi.removeDevice(d.subscriptionId)).ok;
     }
     setRemoving(null);
     if (ok) {
@@ -174,7 +174,6 @@ function Devices({ reloadKey, onThisDeviceRemoved }: { reloadKey: number; onThis
                     aria-label={`เลิกใช้ ${name}`}
                     loading={removing === d.subscriptionId}
                     loadingLabel="กำลังเลิกใช้…"
-                    disabledReason={d.isThisDevice ? null : 'เลิกใช้ได้จากเครื่องนั้นเท่านั้น'}
                     data-testid={`device-remove-${d.subscriptionId}`}
                     onClick={() => void remove(d)}
                   >

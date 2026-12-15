@@ -1,8 +1,10 @@
 // Public API: AT01–AT03, AT05, AT06, AT09, AT10, AT24, H22, IT01, IT02, NFR06, AC-02, AB-04.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { api, DRAFT, expectInvariants, loginOwner, newKey, reset, sqlAll, staffBook, webBook } from './helpers.ts';
+import { api, DRAFT, expectInvariants, freshIp, loginOwner, mutate, newKey, reset, setClock, sqlAll, staffBook, webBook } from './helpers.ts';
 
-const FORBIDDEN_PUBLIC_KEYS = ['bookingId', 'phone', 'customerName', 'lineContact', 'notes', 'source', 'createdBy', 'arrival', 'events', 'version'];
+// `arrival` is allowed on the customer's OWN booking (create response, lookup) since gap (a); it never appears in
+// the public schedule, which has no per-booking status at all.
+const FORBIDDEN_PUBLIC_KEYS = ['bookingId', 'phone', 'customerName', 'lineContact', 'notes', 'source', 'createdBy', 'events', 'version'];
 
 function keysDeep(v: unknown, out: Set<string> = new Set()): Set<string> {
   if (Array.isArray(v)) v.forEach((x) => keysDeep(x, out));
@@ -58,7 +60,7 @@ describe('create web booking', () => {
     expect(r.body.replayed).toBe(false);
     const b = r.body.booking;
     expect(b).toMatchObject({ roomId: 'A', date: '2026-12-16', start: '10:00', end: '12:00', partySize: 3, customerNameMasked: 'ส*** ใ***' });
-    expect(b.status).toEqual({ lifecycle: 'ACTIVE', approval: 'NOT_REQUIRED', confirmation: 'UNCONFIRMED' });
+    expect(b.status).toEqual({ lifecycle: 'ACTIVE', approval: 'NOT_REQUIRED', confirmation: 'UNCONFIRMED', arrival: 'NOT_ARRIVED' });
     for (const k of FORBIDDEN_PUBLIC_KEYS) expect(keysDeep(r.body).has(k), k).toBe(false);
 
     const owner = await loginOwner();
@@ -125,7 +127,16 @@ describe('create web booking', () => {
     expect(staff.body.error.code).toBe('CLOSED_DATE');
     const sched = await api('/api/public/schedule?date=2026-12-22');
     expect(sched.body.schedule.closedBy).toBe('SPECIAL');
-    expect(JSON.stringify(sched.body)).not.toContain('ปิดปรับปรุง'); // reason text stays private
+    // Intended change (gap b): the owner's label is shown to customers as closedLabel, nowhere else.
+    expect(sched.body.closedLabel).toBe('ปิดปรับปรุง');
+    expect(JSON.stringify(sched.body.schedule)).not.toContain('ปิดปรับปรุง');
+  });
+
+  it('gap b: closedLabel is null on open days and on Sundays', async () => {
+    expect((await api('/api/public/schedule?date=2026-12-16')).body.closedLabel).toBeNull();
+    const sunday = await api('/api/public/schedule?date=2026-12-20');
+    expect(sunday.body.schedule.closedBy).toBe('SUNDAY');
+    expect(sunday.body.closedLabel).toBeNull();
   });
 
   it('AT08 + NFR06: conflict with the cleaning slot -> 409 with only conflictingSlots', async () => {
@@ -194,6 +205,22 @@ describe('status lookup (AC-02)', () => {
     expect(wrongRef.status).toBe(404);
     expect(wrongPhone.body.error).toEqual(wrongRef.body.error);
     expect(wrongPhone.body.error).toEqual({ code: 'NOT_FOUND' });
+  });
+
+  it('gap a: the own-booking status includes arrival, so /status can say "มาถึงแล้ว"', async () => {
+    const created = await webBook({ ...DRAFT, date: '2026-12-15', start: '10:00', end: '11:00' });
+    expect(created.status).toBe(201);
+    expect(created.body.booking.status.arrival).toBe('NOT_ARRIVED');
+    const ref: string = created.body.booking.publicRef;
+    const owner = await loginOwner();
+    const s = await api('/api/staff/schedule?date=2026-12-15', { cookie: owner });
+    const b = s.body.bookings.find((x: { publicRef: string }) => x.publicRef === ref);
+    await setClock('2026-12-15T02:45:00Z'); // 09:45, check-in opens 30 min before 10:00
+    const ci = await mutate(owner, b.bookingId, 'check-in', { expectedVersion: b.version });
+    expect(ci.status, JSON.stringify(ci.body)).toBe(200);
+    const after = await api('/api/public/bookings/lookup', { body: { publicRef: ref, phoneLast4: '5678' }, headers: freshIp() });
+    expect(after.status).toBe(200);
+    expect(after.body.booking.status).toEqual({ lifecycle: 'ACTIVE', approval: 'NOT_REQUIRED', confirmation: 'UNCONFIRMED', arrival: 'CHECKED_IN' });
   });
 
   it('the optional GET /api/public/bookings/:ref route does not exist (ref alone is not enough)', async () => {

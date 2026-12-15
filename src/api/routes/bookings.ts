@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import type { BookingDetailResponse, StaffScheduleResponse, WorkQueuesResponse } from '../../contracts/api-types.ts';
 import type { BookingOperation, CreateBookingResult, MutationResult } from '../../store/rpc-types.ts';
 import { claimOf, requireOwner } from '../auth.ts';
-import { ALLOW, idempotencyKeyOf, readJson } from '../body.ts';
+import { ALLOW, idempotencyKeyOf, optionalIdempotencyKeyOf, readJson } from '../body.ts';
 import type { Ctx, HonoEnv } from '../context.ts';
 import { errorJson } from '../error-mapping.ts';
 import { reply } from '../rpc.ts';
@@ -42,8 +42,10 @@ for (const op of OPERATIONS) {
   bookingRoutes.post(`/bookings/:id/${op}`, async (c) => {
     const id = bookingIdOf(c);
     if (id === null) return errorJson(c, { code: 'NOT_FOUND' });
+    const key = optionalIdempotencyKeyOf(c);
+    if (key instanceof Response) return key;
     const body = await readJson(c, ALLOW[op]);
     if (body instanceof Response) return body;
-    return reply<MutationResult>(c, (s, m) => s.mutateBooking(claimOf(c), m, op, id, body), (v) => ({ ...v }));
+    return reply<MutationResult>(c, (s, m) => s.mutateBooking(claimOf(c), m, op, id, body, key), (v) => ({ ...v }));
   });
 }

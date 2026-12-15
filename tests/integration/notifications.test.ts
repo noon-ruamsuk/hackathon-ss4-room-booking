@@ -238,3 +238,66 @@ describe('web push (fake gateway)', () => {
     expect(await sqlAll(`SELECT push_status FROM notifications`)).toEqual([{ push_status: 'SKIPPED' }]);
   });
 });
+
+describe('per-type push preferences (gap c) and removing a device by id (gap d)', () => {
+  it('GET returns every type on by default; STAFF cannot receive owner-only types', async () => {
+    const staff = await createStaff(owner);
+    const mine = await api('/api/staff/notifications/preferences', { cookie: owner });
+    expect(mine.status).toBe(200);
+    expect(Object.values(mine.body.preferences).every((v) => v === true)).toBe(true);
+    const theirs = await api('/api/staff/notifications/preferences', { cookie: staff.cookie });
+    expect(theirs.body.preferences).toMatchObject({ NEW_WEB_BOOKING: true, APPROVAL_REQUESTED: false });
+    expect(theirs.body.available).toMatchObject({ NEW_WEB_BOOKING: true, APPROVAL_REQUESTED: false });
+    const forbidden = await api('/api/staff/notifications/preferences', { method: 'PUT', cookie: staff.cookie, body: { type: 'APPROVAL_REQUESTED', enabled: true } });
+    expect(forbidden.status).toBe(403);
+  });
+
+  it('PUT validates, is stored per staff, and the drain skips devices of staff who turned the type off', async () => {
+    await useGateway();
+    const staff = await createStaff(owner);
+    await subscribe(owner, 'owner-phone');
+    await subscribe(staff.cookie, 'staff-phone');
+    const bad = await api('/api/staff/notifications/preferences', { method: 'PUT', cookie: staff.cookie, body: { type: 'NOPE', enabled: 'yes' } });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.fieldErrors).toEqual({ type: 'INVALID_FIELD', enabled: 'INVALID_FIELD' });
+    const extra = await api('/api/staff/notifications/preferences', { method: 'PUT', cookie: staff.cookie, body: { type: 'NEW_WEB_BOOKING', enabled: false, x: 1 } });
+    expect(extra.status).toBe(400);
+    const off = await api('/api/staff/notifications/preferences', { method: 'PUT', cookie: staff.cookie, body: { type: 'NEW_WEB_BOOKING', enabled: false } });
+    expect(off.status).toBe(200);
+    expect(off.body.preferences.NEW_WEB_BOOKING).toBe(false);
+    expect((await api('/api/staff/notifications/preferences', { cookie: owner })).body.preferences.NEW_WEB_BOOKING).toBe(true); // per staff
+    expect((await api('/api/staff/notifications/preferences', { cookie: null })).status).toBe(401);
+
+    await holdDrains(true);
+    await webBook();
+    await holdDrains(false);
+    await inStore((s) => s.drainForTest());
+    expect(gateway.sent.map((x) => x.endpoint.split('/').pop())).toEqual(['owner-phone']);
+    // The bell is never filtered by the preference.
+    expect((await api('/api/staff/notifications/unread-count', { cookie: staff.cookie })).body.unreadCount).toBe(1);
+
+    const on = await api('/api/staff/notifications/preferences', { method: 'PUT', cookie: staff.cookie, body: { type: 'NEW_WEB_BOOKING', enabled: true } });
+    expect(on.body.preferences.NEW_WEB_BOOKING).toBe(true);
+    await holdDrains(true);
+    await webBook({ ...DRAFT, roomId: 'B' });
+    await holdDrains(false);
+    await inStore((s) => s.drainForTest());
+    expect(gateway.sent.map((x) => x.endpoint.split('/').pop())).toEqual(['owner-phone', 'owner-phone', 'staff-phone']);
+  });
+
+  it('DELETE /push/subscriptions/:id removes only my own device; others and unknown ids are 404', async () => {
+    await useGateway();
+    const staff = await createStaff(owner);
+    const a = await subscribe(owner, 'old-tablet');
+    const b = await subscribe(staff.cookie, 'staff-phone');
+    const list = await api('/api/staff/push/subscriptions', { cookie: owner });
+    expect(list.body.devices.map((d: { subscriptionId: number }) => d.subscriptionId)).toEqual([a.body.subscriptionId]);
+    expect((await api(`/api/staff/push/subscriptions/${b.body.subscriptionId}`, { method: 'DELETE', cookie: owner })).status).toBe(404);
+    expect((await api('/api/staff/push/subscriptions/999999', { method: 'DELETE', cookie: owner })).status).toBe(404);
+    expect((await api('/api/staff/push/subscriptions/abc', { method: 'DELETE', cookie: owner })).status).toBe(404);
+    const del = await api(`/api/staff/push/subscriptions/${a.body.subscriptionId}`, { method: 'DELETE', cookie: owner });
+    expect(del.status).toBe(204);
+    expect((await api('/api/staff/push/subscriptions', { cookie: owner })).body.devices).toEqual([]);
+    expect(await sqlAll('SELECT * FROM push_subscriptions')).toHaveLength(1); // the staff device stays
+  });
+});

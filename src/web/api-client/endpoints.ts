@@ -5,7 +5,7 @@ import type {
   CreatePublicBookingRequest, CreatePublicBookingResponse, CreatePushSubscriptionRequest, CreatePushSubscriptionResponse,
   CreateStaffBookingRequest, CreateStaffBookingResponse, CreateUserRequest, ListClosedDatesResponse,
   ListNotificationsResponse, ListPushSubscriptionsResponse, ListUsersResponse, LoginRequest, MarkReadRequest,
-  MarkReadResponse, MetaResponse, PublicScheduleResponse, PushTestResponse, ReleaseRequest, ReopenClosedDateResponse,
+  MarkReadResponse, MetaResponse, PublicScheduleResponse, PushPreferencesResponse, PushTestResponse, UpdatePushPreferenceRequest, ReleaseRequest, ReopenClosedDateResponse,
   RescheduleRequest, SessionResponse, StaffScheduleResponse, UnreadCountResponse, UpdateUserRequest, UserResponse,
   VapidKeyResponse, VersionedRequest, WorkQueuesResponse,
 } from '../../contracts/api-types.ts';
@@ -71,5 +71,8 @@ export const notificationsApi = {
     api.get<ListPushSubscriptionsResponse>(`/api/staff/push/subscriptions${endpoint ? `?endpoint=${enc(endpoint)}` : ''}`),
   subscribe: (body: CreatePushSubscriptionRequest) => api.post<CreatePushSubscriptionResponse>('/api/staff/push/subscriptions', body),
   unsubscribe: (endpoint: string) => api.del<void>('/api/staff/push/subscriptions', { endpoint }),
+  removeDevice: (subscriptionId: number) => api.del<void>(`/api/staff/push/subscriptions/${subscriptionId}`),
+  preferences: () => api.get<PushPreferencesResponse>('/api/staff/notifications/preferences'),
+  setPreference: (body: UpdatePushPreferenceRequest) => api.put<PushPreferencesResponse>('/api/staff/notifications/preferences', body),
   test: () => api.post<PushTestResponse>('/api/staff/push/test', {}),
 };

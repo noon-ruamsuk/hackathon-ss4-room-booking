@@ -102,7 +102,7 @@ export async function drainPush(deps: DeliverDeps, state: DrainState, fetchCap: 
           report.skipped++;
           continue;
         }
-        let subs = inWriteTransaction(deps.storage, (sql) => subscriptionsForAudience(sql, row.audience, row.recipient_staff_id, row.actor_staff_id));
+        let subs = inWriteTransaction(deps.storage, (sql) => subscriptionsForAudience(sql, row.audience, row.recipient_staff_id, row.actor_staff_id, row.type));
         if (subs.length > budget) {
           if (budget < fetchCap) {
             report.leftPending = true;

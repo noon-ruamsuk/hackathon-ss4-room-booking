@@ -73,9 +73,10 @@ export function primaryStatusOf(s: Pick<BookingStatusView, 'lifecycle' | 'approv
 }
 
 /** Customer-facing status on /book/done and /status (docs/ux-flows.md §2.2 table). */
-export function customerStatusOf(s: { lifecycle: BookingStatusView['lifecycle']; confirmation: BookingStatusView['confirmation']; arrival?: BookingStatusView['arrival'] }): StatusKey {
+export function customerStatusOf(s: { lifecycle: BookingStatusView['lifecycle']; confirmation: BookingStatusView['confirmation']; arrival?: BookingStatusView['arrival']; approval?: BookingStatusView['approval'] }): StatusKey {
   if (s.lifecycle === 'CANCELLED') return 'CANCELLED';
   if (s.lifecycle === 'RELEASED_NO_SHOW') return 'RELEASED_NO_SHOW';
+  if (s.approval === 'PENDING') return 'PENDING_APPROVAL';
   if (s.arrival === 'CHECKED_IN') return 'CHECKED_IN';
   if (s.confirmation === 'CONFIRMED') return 'CONFIRMED';
   return 'HELD_AWAITING_CALL';

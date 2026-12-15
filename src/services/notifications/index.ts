@@ -15,5 +15,6 @@ export function registerNotifications(bus: EventBus, extensions: CoreExtensions,
 export { drainPush, sendTestPush, type DrainState, type DeliverDeps } from './deliver.ts';
 export { runSweep } from './sweep.ts';
 export { listNotifications, markRead, unreadWithLatest } from './read.ts';
-export { createSubscription, deleteSubscription, listDevices } from './subscriptions.ts';
+export { createSubscription, deleteSubscription, deleteSubscriptionOfViewer, listDevices } from './subscriptions.ts';
+export { getPushPreferences, setPushPreference } from './preferences.ts';
 export type { PushGateway, PushMessage, PushSendResult, PushTarget } from './ports.ts';

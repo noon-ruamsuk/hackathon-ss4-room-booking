@@ -1,8 +1,9 @@
 // /api/public/* (no login). Responses go through projections.ts (NFR06); errors through publicError().
 import { Hono } from 'hono';
-import type { CreatePublicBookingResponse, MetaResponse, StaffBookingView } from '../../contracts/api-types.ts';
+import type {
+  CreatePublicBookingResponse, MetaResponse, PublicScheduleResponse, PublicScheduleResult, StaffBookingView,
+} from '../../contracts/api-types.ts';
 import type { CreateBookingResult } from '../../store/rpc-types.ts';
-import type { ScheduleSnapshot } from '../../domain/types.ts';
 import { ALLOW, idempotencyKeyOf, readJson } from '../body.ts';
 import type { HonoEnv } from '../context.ts';
 import { toPublicBookingView, toPublicSchedule } from '../projections.ts';
@@ -15,7 +16,12 @@ publicRoutes.get('/meta', (c) =>
   reply<Omit<MetaResponse, 'serverNow'>>(c, (s, m) => s.getMeta(m), (v) => ({ ...v }), pub));
 
 publicRoutes.get('/schedule', (c) =>
-  reply<ScheduleSnapshot>(c, (s, m) => s.getPublicSchedule(m, c.req.query('date')), (v) => ({ schedule: toPublicSchedule(v) }), pub));
+  reply<PublicScheduleResult>(
+    c,
+    (s, m) => s.getPublicSchedule(m, c.req.query('date')),
+    (v): Omit<PublicScheduleResponse, 'serverNow'> => ({ schedule: toPublicSchedule(v.schedule), closedLabel: v.closedLabel }),
+    pub,
+  ));
 
 publicRoutes.post('/bookings', async (c) => {
   const key = idempotencyKeyOf(c);

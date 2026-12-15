@@ -70,8 +70,11 @@ function BookPicker({ today, q, setQ }: { today: LocalDate; q: URLSearchParams; 
     setQ(out);
   };
 
-  const model = usePicker(value, onChange, publicApi.schedule, { channel: 'WEB' });
+  const [closedLabel, setClosedLabel] = useState<string | undefined>(undefined);
+  const model = usePicker(value, onChange, publicApi.schedule, { channel: 'WEB', closedLabel });
   const { schedule, serverNow, resource } = model;
+  const labelFromApi = resource.data?.closedLabel ?? undefined;
+  useEffect(() => setClosedLabel(labelFromApi), [labelFromApi]);
   const [dayNote, setDayNote] = useState('');
   const wide = useMinWidth(BP.md);
 
@@ -135,7 +138,7 @@ function BookPicker({ today, q, setQ }: { today: LocalDate; q: URLSearchParams; 
           ) : closedReason && schedule && serverNow ? (
             <Alert tone="warning" title="ร้านปิดวันนี้" role="status" testId="closed-day">
               {closedReason === 'CLOSED_DATE'
-                ? messageFor('CLOSED_DATE', { schedule, roomId: '', date: value.date, serverNow, channel: 'WEB' })
+                ? messageFor('CLOSED_DATE', { schedule, roomId: '', date: value.date, serverNow, channel: 'WEB', closedLabel })
                 : reasonText('CLOSED_SUNDAY')}
             </Alert>
           ) : (
