@@ -264,7 +264,10 @@
 }
 .ui-toast[data-tone='error'] { background: var(--color-feedback-error-bg); color: var(--color-feedback-error-fg); border: 1px solid var(--color-feedback-error-border); }
 .ui-toast__text { flex: 1 1 auto; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; line-height: 1.5; }
-.ui-toast .ui-btn { color: inherit; border-color: currentColor; min-height: 36px; }
+.ui-toast .ui-btn { color: inherit; border-color: currentColor; min-height: 36px; background: transparent; }
+/* Buttons on the inverse toast stay transparent in every state (a light hover/pressed fill would hide the text). */
+.ui-toast .ui-btn:not([aria-disabled='true']):hover,
+.ui-toast .ui-btn:not([aria-disabled='true']):active { background: transparent; text-decoration: underline; }
 .ui-toast :focus-visible { outline-color: var(--color-focus-ring-inverse); }
 .ui-toast[data-tone='error'] :focus-visible { outline-color: var(--color-focus-ring); }
 @keyframes ui-fade { from { opacity: 0; } to { opacity: 1; } }
@@ -344,6 +347,9 @@
 .ui-header--inverse { background: var(--color-bg-inverse); color: var(--color-text-inverse); border-bottom-color: var(--color-bg-inverse); }
 .ui-header--inverse a { color: var(--color-text-inverse); }
 .ui-header--inverse :focus-visible { outline-color: var(--color-focus-ring-inverse); }
+/* A popover opened from an inverse header is a surface again: normal link colour and focus ring. */
+.ui-header--inverse .ui-popover a:not(.ui-btn) { color: var(--color-text-link); }
+.ui-header--inverse .ui-popover :focus-visible { outline-color: var(--color-focus-ring); }
 .ui-header__inner {
   max-width: var(--content-max); margin-inline: auto;
   padding: var(--space-3) max(var(--page-pad), env(safe-area-inset-right)) var(--space-3) max(var(--page-pad), env(safe-area-inset-left));

@@ -176,7 +176,9 @@ function NotificationItem({ item, serverNow, onOpen }: { item: NotificationView;
   const ui = typeUi(item.type);
   const summary = bellSummary(item);
   const urgent = ui.urgent && !item.read;
-  const aria = [ui.label, summary, formatInstant(item.createdAt), item.read ? '' : NOTIF_COPY.unread, urgent ? NOTIF_COPY.urgent : ''].filter(Boolean).join(' ');
+  // The accessible name is the visible text plus a screen-reader-only tail (full time, unread), so it starts with
+  // what sighted voice-control users read on screen (WCAG 2.5.3 Label in Name).
+  const srTail = [formatInstant(item.createdAt), item.read ? '' : NOTIF_COPY.unread].filter(Boolean).join(' ');
   return (
     <li>
       <button
@@ -184,7 +186,6 @@ function NotificationItem({ item, serverNow, onOpen }: { item: NotificationView;
         className="notif-item"
         data-read={item.read ? 'true' : 'false'}
         data-urgent={urgent ? 'true' : 'false'}
-        aria-label={aria}
         data-testid={`notif-item-${item.notificationId}`}
         onClick={onOpen}
       >
@@ -197,6 +198,7 @@ function NotificationItem({ item, serverNow, onOpen }: { item: NotificationView;
           </span>
           {summary ? <span className="notif-item__summary u-clamp-2 u-wrap-any">{summary}</span> : null}
           <span className="u-small u-muted">{serverNow ? formatRelative(item.createdAt, serverNow) : formatInstant(item.createdAt)}</span>
+          <span className="u-sr"> · {srTail}</span>
         </span>
       </button>
     </li>
