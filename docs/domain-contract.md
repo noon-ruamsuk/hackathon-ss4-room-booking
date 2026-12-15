@@ -3,19 +3,31 @@
 - **ผู้จัดทำ:** right-hand:sa (ขั้น 3 ของ plan.md)
 - **อ้างอิง:** `requirements/SA-Meeting-Room-Handoff.md` (หัวข้อ 2, 4, 5, 7.2, 7.3), `plan.md` (D1–D5, H1–H22), `brief.md`, `app/docs/ux-flows.md`
 - **สถานะ:** แบบฉบับรวม H1–H22 ที่ Lead รับแล้ว ไฟล์นี้เป็นแหล่งหลักของชื่อ error code ถ้า ux-flows.md ใช้ชื่อต่างจากนี้ ให้ยึดไฟล์นี้
-- **ตรวจกับ:** Node v26.15.0, SQLite 3.55.0, hono 5.0.3, @hono/node-server 2.1.12, vite 8.4.3, react 19.3.1, vitest 5.1.2, @playwright/test 1.66.0, @axe-core/playwright 4.14.1 (เวอร์ชันจาก npm registry วันที่ 15 ธ.ค. 2569)
+- **ตรวจกับ:** Bun 1.4.5 (SQLite 3.51.0 ในตัว), hono 5.0.3, vite 8.4.3, react 19.3.1, @playwright/test 1.66.0, @axe-core/playwright 4.14.1 (15 ธ.ค. 2569)
+- **เปลี่ยน runtime (15 ธ.ค., นูญสั่ง):** จาก Node 26 + `node:sqlite` เป็น **Bun** Lead รันพฤติกรรม SQLite ที่แบบนี้พึ่งพาบน `bun:sqlite` ซ้ำแล้ว ผลตรงกันทุกข้อ (ดูท้าย §2.0)
 
 ## 2.0 Stack
 
 | ส่วน | เลือก | เหตุผล |
 |---|---|---|
-| Backend | **Hono 5.0.3 + @hono/node-server 2.1.12** | routing, signed cookie, serveStatic มีในตัว ถ้าใช้ `node:http` ต้องเขียน router, body parser และ cookie signing เอง Hono v5 ต้องใช้ Node ≥ 22.12 และเป็น ESM-only |
-| รัน server | `node src/api/main.ts` | Node 26 ลบ type ออกเองตอนรัน (Stable) ไม่ต้อง build server ข้อบังคับ: ห้ามใช้ `enum`, namespace ที่มีค่า runtime และ parameter properties; import ต้องเขียน `.ts`; type-only import ต้องใช้ `import type` |
-| DB | `node:sqlite` `DatabaseSync` ไฟล์ `.data/room-booking.db` | ไม่ต้องใช้ flag ใน Node 26 `DatabaseSync` เป็นชื่อเก่า (DEP0210) ของ `Database` ซึ่งเป็น class เดียวกัน แต่ยังใช้ได้ถึง Node 22.13/24 จึง import ไว้ที่ `src/data/db/connection.ts` ไฟล์เดียว และตั้ง `"engines": {"node": ">=24.12"}` |
-| Web | Vite 8.4 + React 19.3 + @vitejs/plugin-react 6 | ตามแผน D3 |
-| Test | Vitest 5.1, Playwright 1.66, @axe-core/playwright 4.14 | |
-| Dev | `concurrently` | รัน api + vite พร้อมกัน |
-| Package manager | **npm + `package-lock.json`** (ตัดสินแล้ว) | ผู้ตรวจ clone แล้วใช้ได้ทันที เครื่องของนูญ alias `npm` ไว้ ให้เรียก `command npm …` แทน |
+| Backend | **Hono 5.0.3** (adapter `hono/bun`) | routing, signed cookie, `serveStatic` จาก `hono/bun` server เปิดด้วย `export default { port, fetch: app.fetch }` ไม่ต้องมี @hono/node-server |
+| Runtime | **Bun ≥ 1.4** · `bun src/api/main.ts` | Bun รัน `.ts` ได้เลย ไม่ต้อง build server ยังคงห้ามใช้ `enum`/namespace/parameter properties (`erasableSyntaxOnly`) เพื่อให้โค้ด domain ใช้ร่วมกับ Vite ได้ไม่ติด runtime |
+| DB | `bun:sqlite` `Database` ไฟล์ `.data/room-booking.db` เปิดด้วย `{ strict: true }` | import ไว้ที่ `src/data/db/connection.ts` ไฟล์เดียว ใช้ `db.inTransaction` แทน `isTransaction` และ error มี `code` เป็นข้อความ (`SQLITE_CONSTRAINT_PRIMARYKEY`) กับ `errno` เป็นตัวเลข |
+| Web | Vite 8.4 + React 19.3 + @vitejs/plugin-react 6 · รันผ่าน `bunx --bun vite` | ตามแผน D3 |
+| Test | **`bun test`** (unit + integration, นาฬิกาปลอมด้วย `setSystemTime` จาก `bun:test`) · Playwright 1.66 + @axe-core/playwright 4.14 | ไม่ต้องใช้ Vitest; Playwright test runner ยังรันบน Node (`bunx playwright test` เรียก Node ที่ติดตั้งในเครื่อง) เพราะ Playwright รองรับ Node อย่างเป็นทางการเท่านั้น |
+| Dev | สคริปต์ `dev` รัน api (`bun --watch`) กับ vite พร้อมกันด้วย `concurrently` | |
+| Package manager | **bun + `bun.lock`** (ตัดสินแล้ว) | ผู้ตรวจต้องติดตั้ง Bun (`curl -fsSL https://bun.sh/install \| bash`) README ต้องเขียนไว้บนสุด |
+
+ผลตรวจ `bun:sqlite` บน Bun 1.4.5 (Lead, 15 ธ.ค.):
+
+| พฤติกรรมที่แบบนี้พึ่งพา | ผล |
+|---|---|
+| UPDATE ที่ version ไม่ตรง | `changes: 0` ไม่ throw (ต้องเช็ก `changes === 1` เอง) |
+| PK ซ้ำใน `room_slot_claims` (`WITHOUT ROWID`) | `code SQLITE_CONSTRAINT_PRIMARYKEY`, `errno 1555`, transaction ยังเปิดอยู่ |
+| FK แบบ deferred ล้มตอน COMMIT | `code SQLITE_CONSTRAINT_FOREIGNKEY`, `errno 787`, `inTransaction` ยังเป็น `true` จึงต้อง ROLLBACK ใน catch |
+| connection ที่สอง `BEGIN IMMEDIATE` ระหว่างอีกฝั่งถือ lock | `code SQLITE_BUSY`, `errno 5` |
+| `db.transaction(fn)` throw กลางทาง | rollback ครบ (มี `.immediate()` ให้ใช้ แต่แบบนี้ยังใช้ `inWriteTransaction` ของเราเพื่อคุม error mapping) |
+| `setSystemTime` ใน `bun test` | `new Date()` คืนเวลาที่ตั้งไว้ |
 
 ## 2.1 โครงสร้างโฟลเดอร์และเจ้าของ
 
@@ -45,33 +57,33 @@ scripts/               [software] db-reset.ts, check-layers.ts
 tests/unit | tests/integration  [software]      tests/e2e  [qa]
 ```
 
-กฎการ import (บังคับด้วย `npm run lint:layers` ข้อยกเว้นอยู่ใน allowlist พร้อมเหตุผล):
+กฎการ import (บังคับด้วย `bun run lint:layers` ข้อยกเว้นอยู่ใน allowlist พร้อมเหตุผล):
 
 | layer | import ได้ | ห้าม |
 |---|---|---|
-| domain | domain | `node:*`, react, fetch, `new Date()`/`Date.now()` ที่ไม่มีอาร์กิวเมนต์ |
+| domain | domain | `node:*`, `bun:*`, react, fetch, `new Date()`/`Date.now()` ที่ไม่มีอาร์กิวเมนต์ |
 | contracts | `import type` จาก domain | ค่า runtime |
-| data | domain, `node:sqlite` | services, api, web |
+| data | domain, `bun:sqlite` | services, api, web |
 | services | domain, data, contracts | api, web, hono |
 | api | services, domain, contracts, hono | data (ยกเว้น `main.ts`) |
 | web/ui/pages | domain, contracts, ui | data, services, api |
 
 tsconfig แยกเป็นสองไฟล์ ทั้งสองไฟล์มี `noEmit`, `allowImportingTsExtensions`, `erasableSyntaxOnly`, `verbatimModuleSyntax`
-- `tsconfig.server.json`: nodenext
+- `tsconfig.server.json`: `module: esnext`, `moduleResolution: bundler`, `types: ["bun"]` (ติดตั้ง `@types/bun`)
 - `tsconfig.web.json`: bundler + `react-jsx` + DOM
 
-npm scripts:
+package.json scripts (เรียกด้วย `bun run <ชื่อ>`):
 
 ```json
 {
-  "dev": "concurrently -k -n api,web \"node --watch src/api/main.ts\" \"vite\"",
+  "dev": "concurrently -k -n api,web \"bun --watch src/api/main.ts\" \"bunx --bun vite\"",
   "typecheck": "tsc -p tsconfig.server.json && tsc -p tsconfig.web.json",
-  "build": "npm run typecheck && vite build",
-  "start": "node src/api/main.ts",
-  "test": "vitest run",
-  "test:e2e": "playwright test",
-  "db:reset": "node scripts/db-reset.ts",
-  "lint:layers": "node scripts/check-layers.ts"
+  "build": "bun run typecheck && bunx --bun vite build",
+  "start": "bun src/api/main.ts",
+  "test": "bun test tests/unit tests/integration",
+  "test:e2e": "bunx playwright test",
+  "db:reset": "bun scripts/db-reset.ts",
+  "lint:layers": "bun scripts/check-layers.ts"
 }
 ```
 
@@ -349,10 +361,10 @@ export function getEndOptions(
 
 ## 2.5 SQLite DDL
 
-ทดสอบรันแล้วบน SQLite 3.55.0 / Node 26.15.0
+DDL ทดสอบรันแล้วบน SQLite 3.55.0 (SA) และพฤติกรรม transaction/constraint ทวนซ้ำบน Bun 1.4.5 + SQLite 3.51.0 (Lead) ใช้ฟีเจอร์ที่มีตั้งแต่ SQLite 3.37 (`STRICT`) จึงใช้ได้ทั้งสองเวอร์ชัน
 
 ตอนเปิดการเชื่อมต่อ:
-- `new DatabaseSync(path, { timeout: 5000 })`
+- `new Database(path, { create: true, strict: true })` แล้ว `PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;` (bun:sqlite ไม่เปิด foreign keys ให้เอง)
 - `PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;`
 - `PRAGMA user_version` เก็บเวอร์ชัน schema
 
@@ -460,7 +472,7 @@ CREATE TABLE closed_date_events (           -- ประวัติการต
 - ไม่ ACTIVE มี claim 0 แถว
 - ห้องของ claim ตรงกับห้องของ booking
 
-**Seed** (`npm run db:reset`; `D0` = วันนี้ ถ้าเป็นอาทิตย์ใช้วันเปิดถัดไป, `D±n` = นับเฉพาะวันเปิด, รับ `SEED_NOW` ได้)
+**Seed** (`bun run db:reset`; `D0` = วันนี้ ถ้าเป็นอาทิตย์ใช้วันเปิดถัดไป, `D±n` = นับเฉพาะวันเปิด, รับ `SEED_NOW` ได้)
 
 | ข้อมูล | ค่า |
 |---|---|
@@ -565,11 +577,11 @@ CREATE TABLE closed_date_events (           -- ประวัติการต
 ## 2.7 Transaction pseudo-code
 
 ```ts
-export function inWriteTransaction<T>(db: DatabaseSync, fn: () => T): T {
+export function inWriteTransaction<T>(db: Database, fn: () => T): T {   // Database จาก bun:sqlite
   db.exec('BEGIN IMMEDIATE');                    // จองสิทธิ์เขียนทันที ไม่มี lock upgrade จึงไม่มี deadlock
   try { const r = fn(); db.exec('COMMIT'); return r; }   // fn ต้อง sync ห้าม await
   catch (err) {
-    if (db.isTransaction) db.exec('ROLLBACK');   // ตรวจแล้ว: COMMIT ที่ล้มเพราะ FK แบบ deferred ทำให้ transaction ยังเปิดค้าง
+    if (db.inTransaction) db.exec('ROLLBACK');   // ตรวจแล้ว: COMMIT ที่ล้มเพราะ FK แบบ deferred ทำให้ transaction ยังเปิดค้าง
     throw mapSqliteError(err);                   // 1555/2067 บน claims → SLOT_CONFLICT · 5 → SERVER_ERROR(503, retryable)
   }
 }
@@ -703,7 +715,7 @@ reopenClosedDate(staff, date, now):
 3. **ตัดสินแล้ว: ห้ามเช็กอินรายการ PENDING** ห้ามตามคำแนะนำ ได้ `INVALID_STATE{reason:'APPROVAL_PENDING'}` และ DB มี CHECK กันอีกชั้น หลังเวลาเริ่มให้ใช้ปล่อยห้อง (H17)
 4. **ตัดสินแล้ว: ลบวันปิดของวันนี้ได้** ลบแถวจริงและเก็บประวัติใน `closed_date_events` วันที่ก่อนวันนี้ลบไม่ได้ (`PAST_TIME`) UI มี dialog ยืนยัน (H20)
 5. **`getStartOptions` ต้องได้ snapshot ที่ใหม่** reason จะตรงกับ server ก็ต่อเมื่อ snapshot ยังไม่ล้าสมัย ถ้ามีคนจองตัดหน้า server ยังคืน `SLOT_CONFLICT` ได้ (§4.1) UI ต้องโหลด schedule ใหม่หลังได้ 409
-6. **ตัดสินแล้ว: lockfile** ใช้ npm + `package-lock.json` บนเครื่องของนูญให้เรียก `command npm …` เพื่อเลี่ยง alias
+6. **ตัดสินแล้ว: runtime + lockfile** ใช้ Bun + `bun.lock` (นูญสั่ง 15 ธ.ค.) ความเสี่ยงที่เหลือ: ผู้ตรวจต้องติดตั้ง Bun ก่อน และ Playwright ยังต้องมี Node ในเครื่อง
 7. **ค้างจากรอบก่อน:**
    - TypeScript 7.0.2 กับ tsconfig ชุดนี้ยังไม่ได้ลองรัน แนะนำให้ Lead รัน `typecheck` บนโครงเปล่าก่อน ถ้ามีปัญหาให้ตรึงเวอร์ชันที่ผ่าน
    - `app.request` และ middleware `csrf` ของ Hono v5 ยังไม่ได้ตรวจ ดีไซน์นี้ใช้ SameSite=Strict + JSON content-type แทน `csrf`
