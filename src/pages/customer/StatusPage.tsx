@@ -64,9 +64,9 @@ export default function StatusPage() {
       <ErrorSummary items={summary.items} focusKey={summary.key} />
       <form className="ui-stack" noValidate onSubmit={(e) => void submit(e)} aria-busy={busy || undefined} data-testid="status-form">
         <TextField id="s-ref" label="รหัสการจอง" required value={ref} autoComplete="off" autoCapitalize="characters" spellCheck={false}
-          error={errors.ref ?? null} onChange={(e) => setRef(e.currentTarget.value)} onBlur={() => ref && setErrors((x) => ({ ...x, ref: checkRef(ref) }))} data-testid="field-ref" />
+          error={errors.ref ?? null} onChange={(e) => { const v = e.currentTarget.value; setRef(v); if (errors.ref) setErrors((x) => ({ ...x, ref: checkRef(v) })); }} onBlur={() => ref && setErrors((x) => ({ ...x, ref: checkRef(ref) }))} data-testid="field-ref" />
         <TextField id="s-last4" label="เบอร์โทร 4 ตัวท้าย" required value={last4} inputMode="numeric" autoComplete="off" maxLength={4}
-          error={errors.last4 ?? null} onChange={(e) => setLast4(e.currentTarget.value)} onBlur={() => last4 && setErrors((x) => ({ ...x, last4: checkLast4(last4) }))} data-testid="field-last4" />
+          error={errors.last4 ?? null} onChange={(e) => { const v = e.currentTarget.value; setLast4(v); if (errors.last4) setErrors((x) => ({ ...x, last4: checkLast4(v) })); }} onBlur={() => last4 && setErrors((x) => ({ ...x, last4: checkLast4(last4) }))} data-testid="field-last4" />
         <Button type="submit" variant="primary" loading={busy} loadingLabel="กำลังตรวจสอบ…" data-testid="lookup-submit">ตรวจสถานะ</Button>
       </form>
       {message ? <Alert tone="warning" role="alert" title={message.title} testId="lookup-message">{message.text}</Alert> : null}
