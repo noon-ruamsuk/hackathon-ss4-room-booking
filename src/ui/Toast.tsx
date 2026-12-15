@@ -63,7 +63,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="ui-toasts" aria-label="ข้อความแจ้งผล">
+      <div className="ui-toasts">
         {items.map((it) => <ToastView key={it.id} item={it} onClose={() => remove(it.id)} />)}
       </div>
     </ToastContext.Provider>
