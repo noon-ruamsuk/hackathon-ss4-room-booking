@@ -1,35 +1,49 @@
-# Checks on every push and pull request: types, layer rules, unit + integration tests, and the E2E suite on the
-# real stack (wrangler dev + Durable Object). E2E needs no secrets: tests/e2e/support/write-env.ts writes dummy
-# values for the two local servers.
+# Checks on every push and pull request: types, layer rules, unit + integration tests, dependency audit and the
+# E2E suite on the real stack (wrangler dev + Durable Object). Needs no secrets: tests/e2e/support/write-env.ts
+# writes dummy values. deploy.yml reuses this workflow before every release.
 name: ci
 
 on:
   push:
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
-      - run: bun run typecheck
-      - run: bun run lint:layers
-      - run: bun run test
-      - run: bunx playwright install --with-deps chromium
-      - run: bun run test:e2e
-      - if: failure()
-        uses: actions/upload-artifact@v4
+      - name: Typecheck
+        run: bun run typecheck
+      - name: Layer rules
+        run: bun run lint:layers
+      - name: Unit and integration tests
+        run: bun run test
+      - name: Build
+        run: bunx vite build
+      - name: Dependency audit
+        run: bun audit --audit-level=high
+      - name: Install Playwright browser
+        run: bunx playwright install --with-deps chromium
+      - name: E2E on local Worker (wrangler dev, test mode)
+        run: bun run test:e2e
+      - if: always()
+        uses: actions/upload-artifact@v7
         with:
-          name: playwright-results
+          name: playwright-report
           path: |
-            test-results/
             playwright-report/
-          retention-days: 7
+            test-results/
+          retention-days: 14

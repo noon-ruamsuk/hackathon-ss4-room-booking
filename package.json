@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "deploy": "bun run build && wrangler deploy",
-    "lint:layers": "bun scripts/check-layers.ts"
+    "lint:layers": "bun scripts/check-layers.ts",
+    "test:smoke": "playwright test -c playwright.smoke.config.ts"
   },
   "dependencies": {
     "@block65/webcrypto-web-push": "2.0.0",
