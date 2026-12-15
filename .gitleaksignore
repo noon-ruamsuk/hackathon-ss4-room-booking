@@ -1,0 +1,11 @@
+# Test-only fixture passwords for the throwaway test database (not real credentials). Reviewed 16 Dec 2569.
+2e7fb4f52fba86cb948437ad9e11a8e767181bed:tests/integration/helpers.ts:generic-api-key:95
+2e7fb4f52fba86cb948437ad9e11a8e767181bed:tests/unit/server-helpers.test.ts:generic-api-key:31
+2e7fb4f52fba86cb948437ad9e11a8e767181bed:tests/integration/security.test.ts:generic-api-key:104
+2e7fb4f52fba86cb948437ad9e11a8e767181bed:tests/integration/security.test.ts:generic-api-key:158
+2e7fb4f52fba86cb948437ad9e11a8e767181bed:tests/integration/security.test.ts:generic-api-key:197
+tests/integration/helpers.ts:generic-api-key:95
+tests/unit/server-helpers.test.ts:generic-api-key:31
+tests/integration/security.test.ts:generic-api-key:104
+tests/integration/security.test.ts:generic-api-key:158
+tests/integration/security.test.ts:generic-api-key:197
