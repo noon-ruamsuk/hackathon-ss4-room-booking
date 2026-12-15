@@ -1,0 +1,166 @@
+// Staff shell: session guard, forced password change, header (nav, feature items, account menu),
+// offline banner and <main>. Layout + wiring only; features plug in through STAFF_FEATURES.
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import './shell.css';
+import { Button, Icon, OfflineBanner, PageTitle } from '../../ui/index.ts';
+import { COPY, ROLE_LABEL } from '../copy/messages.th.ts';
+import { STAFF_FEATURES } from '../features/index.ts';
+import { truncate } from '../format.ts';
+import { Link, navigate, useLocation } from '../router.tsx';
+import type { RouteDef } from '../routes.tsx';
+import { useOnline } from '../state/resource.ts';
+import { useSession } from '../state/session.tsx';
+
+const NAV: readonly { to: string; label: string; ownerOnly?: boolean; match: (p: string) => boolean }[] = [
+  { to: '/staff', label: 'ตารางห้อง', match: (p) => p === '/staff' || p.startsWith('/staff/bookings') },
+  { to: '/staff/queues', label: 'งานรอติดตาม', match: (p) => p === '/staff/queues' },
+  { to: '/staff/closed-dates', label: 'วันปิดร้าน', match: (p) => p === '/staff/closed-dates' },
+  { to: '/staff/users', label: 'บัญชีพนักงาน', ownerOnly: true, match: (p) => p === '/staff/users' },
+];
+
+function AccountMenu() {
+  const { user, logout } = useSession();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const btn = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+        btn.current?.focus();
+      }
+    };
+    const onDown = (e: PointerEvent) => {
+      if (!menu.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onDown);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onDown);
+    };
+  }, [open]);
+  if (!user) return null;
+  const role = ROLE_LABEL[user.role] ?? user.role;
+  return (
+    <div className="staff-account">
+      <button
+        ref={btn}
+        type="button"
+        className="ui-btn ui-btn--on-inverse staff-account__btn"
+        aria-expanded={open}
+        aria-controls="account-menu"
+        aria-label={`บัญชี ${user.displayName} · ${role}`}
+        data-testid="account-menu-button"
+        onClick={() => setOpen((v) => !v)}
+      >
+        <Icon name="user" />
+        <span className="u-ellipsis staff-account__name">{truncate(user.displayName, 20)}</span>
+        <span className="u-nowrap">· {role}</span>
+      </button>
+      {open ? (
+        <div ref={menu} id="account-menu" className="ui-popover staff-account__menu" role="group" aria-label="เมนูบัญชี">
+          <div className="ui-stack ui-stack--sm staff-account__body">
+            <p className="u-strong u-wrap-any">{user.displayName}</p>
+            <p className="u-small u-muted">{role} · {user.username}</p>
+            <Link to="/staff/password" className="ui-link-btn" onClick={() => setOpen(false)}>เปลี่ยนรหัสผ่าน</Link>
+            <Button
+              variant="secondary"
+              icon="logout"
+              loading={busy}
+              loadingLabel="กำลังออกจากระบบ…"
+              data-testid="logout"
+              onClick={async () => {
+                setBusy(true);
+                await logout();
+              }}
+            >
+              ออกจากระบบ
+            </Button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function OwnerOnlyPage() {
+  return (
+    <div className="ui-stack" data-testid="owner-only">
+      <PageTitle>หน้านี้ใช้ได้เฉพาะเจ้าของร้าน</PageTitle>
+      <p>บัญชีพนักงานเปิดหน้านี้ไม่ได้ ถ้าต้องการเปลี่ยนแปลง กรุณาแจ้งเจ้าของร้าน</p>
+      <Link to="/staff" className="ui-btn ui-btn--primary">กลับไปตารางห้อง</Link>
+    </div>
+  );
+}
+
+export function StaffShell({ route, children }: { route: RouteDef; children: ReactNode }) {
+  const session = useSession();
+  const loc = useLocation();
+  const online = useOnline();
+  const { status, user, features } = session;
+
+  useEffect(() => {
+    if (status === 'anonymous' && !route.public) {
+      const here = loc.pathname + loc.search;
+      navigate(`/staff/login?next=${encodeURIComponent(here)}`, { replace: true });
+    }
+    if (status === 'authenticated' && user?.mustChangePassword && route.pattern !== '/staff/password') {
+      navigate(`/staff/password?next=${encodeURIComponent(loc.pathname + loc.search)}`, { replace: true });
+    }
+  }, [status, user, route, loc.pathname, loc.search]);
+
+  const active = STAFF_FEATURES.filter((f) => status === 'authenticated' && f.enabled(features));
+  const ready = route.public || (status === 'authenticated' && (!user?.mustChangePassword || route.pattern === '/staff/password'));
+
+  let body: ReactNode;
+  if (!ready) body = <div aria-busy="true" className="ui-stack"><p className="u-sr" role="status">กำลังตรวจสอบการเข้าสู่ระบบ…</p></div>;
+  else if (route.ownerOnly && user?.role !== 'OWNER') body = <OwnerOnlyPage />;
+  else body = children;
+
+  const header = route.bare ? (
+    <header className="ui-header ui-header--inverse u-on-inverse">
+      <div className="ui-header__inner">
+        <span className="ui-brand"><Icon name="calendar" size={28} />{COPY.appName} · ร้าน</span>
+        {status === 'authenticated' && route.pattern === '/staff/password' ? <AccountMenu /> : null}
+      </div>
+    </header>
+  ) : (
+    <header className="ui-header ui-header--inverse u-on-inverse">
+      <div className="ui-header__inner">
+        <Link to="/staff" className="ui-brand"><Icon name="calendar" size={28} />{COPY.appName} · ร้าน</Link>
+        {ready ? (
+          <nav aria-label="เมนูร้าน" className="ui-nav">
+            {NAV.filter((n) => !n.ownerOnly || user?.role === 'OWNER').map((n) => (
+              <Link key={n.to} to={n.to} className="ui-nav__link" aria-current={n.match(loc.pathname) ? 'page' : undefined}>{n.label}</Link>
+            ))}
+            {active.flatMap((f) => f.navLinks ?? []).map((n) => (
+              <Link key={n.to} to={n.to} className="ui-nav__link" aria-current={loc.pathname === n.to ? 'page' : undefined}>{n.label}</Link>
+            ))}
+          </nav>
+        ) : null}
+        <div className="ui-row staff-header__right">
+          {ready ? active.map((f) => (f.HeaderItem ? <f.HeaderItem key={f.id} /> : null)) : null}
+          <AccountMenu />
+        </div>
+      </div>
+    </header>
+  );
+
+  const content = (
+    <>
+      <a className="ui-skip" href="#main">ข้ามไปเนื้อหาหลัก</a>
+      {header}
+      <main id="main" className="ui-page staff-main">
+        {!online ? <OfflineBanner text={COPY.offlineStaff} /> : null}
+        {ready ? active.map((f) => (f.PageOverlay ? <f.PageOverlay key={f.id} /> : null)) : null}
+        {body}
+      </main>
+    </>
+  );
+
+  // Feature providers wrap the whole staff area (header item + pages share state).
+  return active.reduceRight<ReactNode>((acc, f) => (f.Provider ? <f.Provider key={f.id}>{acc}</f.Provider> : <Fragment key={f.id}>{acc}</Fragment>), content);
+}

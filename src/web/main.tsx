@@ -1,6 +1,6 @@
-// PHASE 1 PLACEHOLDER (owner: web). Replace freely.
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import '../ui/index.ts';
 import { App } from './App.tsx';
 
 const root = document.getElementById('root');
