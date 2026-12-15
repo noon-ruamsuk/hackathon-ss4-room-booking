@@ -1,0 +1,42 @@
+/* Notification look (bell, panel, list items, push card). Tokens only. Owned by the notifications feature. */
+.notif-bell { position: relative; }
+.notif-bell__btn { position: relative; border-color: transparent; }
+.notif-bell__count { position: absolute; top: 0; right: -6px; pointer-events: none; }
+
+.notif-panel { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; max-height: inherit; }
+.notif-panel__head {
+  display: flex; align-items: center; gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--color-border-decorative);
+  padding-top: max(var(--space-2), env(safe-area-inset-top));
+}
+.notif-panel__title { flex: 1 1 auto; font-size: var(--font-size-lg); margin: 0; }
+.notif-panel__body { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: var(--space-3) var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
+.notif-panel__foot { border-top: 1px solid var(--color-border-decorative); padding: var(--space-2) var(--space-4); }
+.notif-panel__empty { padding: var(--space-4) 0; }
+
+.notif-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.notif-item {
+  display: flex; gap: var(--space-3); align-items: flex-start; width: 100%; min-height: 64px;
+  padding: var(--space-2) var(--space-3); text-align: left; cursor: pointer;
+  background: var(--color-bg-surface); color: var(--color-text-primary);
+  border: 1px solid var(--color-border-decorative); border-left: 4px solid transparent; border-radius: var(--radius-control);
+  font: inherit;
+}
+.notif-item[data-read='false'] { background: var(--color-bg-unread); border-left-color: var(--color-feedback-info-border); }
+.notif-item[data-urgent='true'] { background: var(--color-feedback-warning-bg); border-left-color: var(--color-feedback-warning-border); }
+.notif-item[data-read='false'] .notif-item__label { font-weight: var(--font-weight-bold); }
+@media (hover: hover) { .notif-item:hover { border-color: var(--color-border-strong); } }
+.notif-item__icon { flex: none; margin-top: 2px; color: var(--color-text-secondary); }
+.notif-item[data-urgent='true'] .notif-item__icon { color: var(--color-feedback-warning-icon); }
+.notif-item__text { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.notif-item__label { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.notif-item__dot { inline-size: 10px; block-size: 10px; border-radius: 50%; background: var(--color-feedback-info-border); flex: none; }
+.notif-item__summary { font-size: var(--font-size-sm); }
+
+.notif-push { display: flex; flex-direction: column; gap: var(--space-2); }
+.notif-push[data-state='denied'], .notif-push[data-state='error'] { border-color: var(--color-feedback-warning-border); }
+.notif-push__title { font-size: var(--font-size-md); margin: 0; }
+
+.notif-device { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-3) 0; border-bottom: 1px solid var(--color-border-decorative); }
+.notif-device:last-child { border-bottom: 0; }
