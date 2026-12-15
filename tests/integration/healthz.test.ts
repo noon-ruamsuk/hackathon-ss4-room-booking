@@ -14,6 +14,7 @@ describe('worker skeleton (runs in workerd)', () => {
 
   it('the BookingStore Durable Object binding answers RPC', async () => {
     const stub = env.BOOKING_STORE.get(env.BOOKING_STORE.idFromName('main'));
-    expect(await stub.ping()).toEqual({ ok: true });
+    const r = await stub.getMeta({ receivedAt: Date.now(), ip: 'test', requestId: 'r1' });
+    expect(r.ok).toBe(true);
   });
 });
