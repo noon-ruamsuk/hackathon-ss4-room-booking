@@ -55,9 +55,9 @@ describe('decideForBookingEvent (§2.9.13)', () => {
     const stillPending = { ...after, version: 4 };
     expect(ev({ action: 'RESCHEDULED', actor: STAFF, before: after, after: stillPending })).toEqual([]);
   });
-  it('BOOKING_CHANGED_BY_OTHER is off by default', () => {
+  it('BOOKING_CHANGED_BY_OTHER is on by default (Lead decision 16 Dec)', () => {
     const b = makeBooking();
-    expect(ev({ action: 'CANCELLED', actor: STAFF, before: b, after: b })).toEqual([]);
+    expect(ev({ action: 'CANCELLED', actor: STAFF, before: b, after: b }).map((d) => d.type)).toEqual(['BOOKING_CHANGED_BY_OTHER']);
   });
   it('when on: today only, any staff change action', () => {
     const on = { ...NOTIFICATION_RULES, notifyChangedByOther: true } as unknown as typeof NOTIFICATION_RULES;

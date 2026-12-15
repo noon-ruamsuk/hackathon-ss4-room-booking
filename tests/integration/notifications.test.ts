@@ -98,11 +98,15 @@ describe('in-app notifications', () => {
     expect((await api('/api/staff/notifications', { cookie: staff.cookie })).body.items).toHaveLength(0);
   });
 
-  it('AT-N5: BOOKING_CHANGED_BY_OTHER stays off by default (NOTIFICATION_RULES.notifyChangedByOther = false)', async () => {
+  it('AT-N5: BOOKING_CHANGED_BY_OTHER reaches other accounts, not the one who made the change', async () => {
     const staff = await createStaff(owner, 'changer');
     const b = (await staffBook(owner, { ...DRAFT, date: '2026-12-15', start: '14:00', end: '15:00' })).body.booking;
     await mutate(staff.cookie, b.bookingId, 'cancel', { expectedVersion: 1, reasonCode: 'OTHER' });
-    expect(await sqlAll(`SELECT * FROM notifications WHERE type = 'BOOKING_CHANGED_BY_OTHER'`)).toHaveLength(0);
+    expect(await sqlAll(`SELECT * FROM notifications WHERE type = 'BOOKING_CHANGED_BY_OTHER'`)).toHaveLength(1);
+    const typesFor = async (cookie: string) =>
+      ((await api('/api/staff/notifications', { cookie })).body.items as { type: string }[]).map((n) => n.type);
+    expect(await typesFor(owner)).toContain('BOOKING_CHANGED_BY_OTHER');
+    expect(await typesFor(staff.cookie)).not.toContain('BOOKING_CHANGED_BY_OTHER');
   });
 
   it('AT-N6: closing a date with bookings -> CLOSED_DATE_IMPACT with affectedCount', async () => {

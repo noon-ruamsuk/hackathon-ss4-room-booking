@@ -41,7 +41,7 @@ export const NOTIFICATION_RULES = {
   sweepEveryMinutes: 5,
   sweepWindowLocal: ['06:00', '20:30'],
   dailyCleanupAfterLocal: '06:00',
-  notifyChangedByOther: false,
+  notifyChangedByOther: true,
   maxPushDevicesPerStaff: 5,
   pushFetchCapPerInvocation: 40,
   pushConcurrency: 6,
@@ -64,7 +64,7 @@ export const SECURITY_RULES = {
   publicLookup: { maxAttempts: 10, windowMinutes: 10 }, // per IP
   pushTest: { minIntervalSeconds: 30 }, // per staff account
   sessionMaxAgeSeconds: 43200,
-  passwordMinLength: 10,
+  passwordMinLength: 12,
   publicRefLength: 10,
 } as const;
 export type SecurityRules = typeof SECURITY_RULES;
