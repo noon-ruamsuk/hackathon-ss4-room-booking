@@ -1,6 +1,6 @@
 # Requirement Traceability: ระบบจองห้องประชุม (Hackathon SS4)
 
-**แหล่งข้อมูล:** SA-Meeting-Room-Handoff.md (S, SA-MR-001 v1.0), โจทย์ SS4 (B), แผนงานและสมมติฐาน H1–H17 (P) · จัดทำโดย BA agent 15 ธ.ค. 2569 ตรวจและรวมโดย Lead
+**แหล่งข้อมูล:** SA-Meeting-Room-Handoff.md (S, SA-MR-001 v1.0), โจทย์ SS4 (B), แผนงานและสมมติฐาน H1–H17 (P) · ส่วนการแจ้งเตือน (H23, H24) เพิ่ม 15 ธ.ค. โดย SA agent · จัดทำโดย BA agent 15 ธ.ค. 2569 ตรวจและรวมโดย Lead
 
 **ป้ายสถานะ**
 - **[ร้าน]** กฎที่ร้านยืนยันแล้ว (S §2.1–2.2)
@@ -38,6 +38,8 @@
 | S3 | คิวรอร้านอนุมัติ |
 | S4 | รายละเอียดการจอง: ยืนยัน, เช็กอิน, เลื่อน, ยกเลิก, ปล่อยห้อง, บันทึกผลอนุมัติ, ประวัติ |
 | S5 | วันปิด |
+| S6 | กระดิ่งแจ้งเตือนที่หัวจอพนักงาน: ตัวเลขยังไม่อ่าน + รายการแจ้งเตือน (H23) |
+| S7 | ตั้งค่าการแจ้งเตือนบนอุปกรณ์: เปิด/ปิด push, ส่งทดสอบ, วิธีติดตั้งบน iPhone, วิธีเปิดสิทธิ์เมื่อถูกปฏิเสธ (H23) |
 
 ## 1. BR/FR → หน้าจอ → operation → test → หมวดคะแนน
 
@@ -54,7 +56,7 @@
 | BR07 | ห้ามซ้อนทั้งช่วงใช้ห้องและช่วงทำความสะอาด ทุกช่องทาง | C2, S1, S4 | `createBooking`, `reschedule` → `SLOT_CONFLICT` | AT08, AT09, AT17, AT18 | R3, R8 |
 | BR08 | เว็บจองล่วงหน้าได้ไม่เกิน 30 วัน | C1, C2 | `checkWebWindow` | AT10 | R2, R3 |
 | BR09 | องค์กรจองเกิน 30 วัน: พนักงานบันทึก "รอร้านอนุมัติ" และกันเวลาไว้ | S1, S3, S4 | `createBooking` (staff, approval=PENDING), `recordApproval`, `getWorkQueues` | AT11–AT13 | R1, R5 |
-| BR10 | แจ้งเจ้าของทาง LINE หรือโทร | S3 (ข้อความกำกับ) | ไม่มี operation (ทำด้วยมือ) | AT11 | R1 |
+| BR10 | แจ้งเจ้าของทาง LINE หรือโทร | S3 (ข้อความกำกับ), S6 | ไม่มี operation (ทำด้วยมือ) · ระบบเตือนในแอปเพิ่มตาม H23 แต่ไม่ส่ง LINE แทนพนักงาน (ดู 1.3) | AT11, AT-N2, AT-N4 | R1 |
 | BR11 | ฟอร์มลูกค้าไม่มีช่องประเภทลูกค้า | C2 | `createBooking` ฝั่ง WEB ไม่รับ field ประเภท/approval | AT02, AT10 | R1, R4 |
 | BR12 | ลูกค้าติดต่อร้านเพื่อแก้หรือยกเลิก พนักงานทำรายการ | C3, S4 | `reschedule`/`cancelBooking` เฉพาะพนักงาน | AT15, AT16, AT19 | R1, R4 |
 | BR13 | ยกเลิกก่อนเริ่ม ≥ 4 ชม. = ปกติ น้อยกว่า = กระชั้นชิด | S4 | `cancelBooking` · `classifyNotice` | AT19, AT20 | R3, R5 |
@@ -92,6 +94,21 @@
 | [H4] | เช็กอิน | S4, S1 | `checkIn` | V-CI1–4 (§4.8) | R5 |
 | [เสนอ] | Idempotency และกันแก้ทับ | ทุกฟอร์ม | `request_key`, `version` | IT01–IT03 | R8 |
 
+### 1.3 การแจ้งเตือนพนักงาน [H23, H24] (domain-contract.md §2.9)
+
+ฟีเจอร์นี้เป็นส่วนเพิ่มตามที่นูญสั่ง ไม่ใช่ FR ของร้าน ไม่ขัด C04 เพราะไม่ส่ง LINE, SMS หรืออีเมลอัตโนมัติไปหาลูกค้าหรือเจ้าของ (เหตุผลเต็มอยู่ใน H23)
+
+| ID ที่รองรับ | สิ่งที่เพิ่ม | หน้าจอ | Operation / rule | AT | หมวด |
+|---|---|---|---|---|---|
+| FR02, NFR04 | `NEW_WEB_BOOKING` ถึงพนักงานทุกคนเมื่อลูกค้าจองผ่านเว็บ | S6, S7 | `createBooking` (WEB) → hook `notifications` ใน transaction เดียวกัน | AT-N1, AT-N8 | R5, R7 |
+| FR08 + H24 | `UNCONFIRMED_SOON` เมื่อรายการที่ยังไม่ยืนยันจะเริ่มใน ≤ 120 นาที ก่อนขึ้นคิวโทรตาม (H3) | S6, S2 | `sweep` (DO alarm) · `dueTimeAlerts` | AT-N3 | R5 |
+| FR10, FR11 | `APPROVAL_REQUESTED` ถึงเจ้าของเมื่อมีรายการเข้าสู่ PENDING | S6, S3 | hook ของ `createBooking`/`reschedule` · `decideForBookingEvent` | AT-N2 | R5 |
+| BR10, Q03 + H7, H21, H24 | `APPROVAL_OVERDUE` ถึงทุกคนเมื่อรออนุมัติเกิน 2 ชม.ทำการ พนักงานยังโทรหรือ LINE ตามเจ้าของเอง ไม่อนุมัติหรือยกเลิกเอง | S6, S3 | `sweep` · `isApprovalOverdue` (ตัวเดียวกับคิว) | AT-N4 | R1, R5 |
+| BR03, FR07 + H8 | `CLOSED_DATE_IMPACT` เมื่อตั้งวันปิดที่มีรายการกระทบ | S6, S5 | hook ของ `setClosedDate` | AT-N5 | R5 |
+| [เสนอ] | `BOOKING_CHANGED_BY_OTHER` (ปิดไว้ก่อน) | S6 | hook ของ event พนักงาน | – | R5 |
+| [H23] | อ่านแล้ว/ยังไม่อ่าน, poll สำรอง | S6 | `GET/POST /api/staff/notifications*`, `counts.notificationsUnread` | AT-N6 | R5, R7 |
+| [H23] | Web Push: เปิดรับ, ปิดรับ, ส่งทดสอบ, ลบ subscription ที่ตาย | S7 | `/api/staff/push/*` · `PushGateway` | AT-N7, AT-N11, AT-N12 | R5, R6 |
+
 ## 2. NFR → วิธีจัดการใน hackathon
 
 | ID | วิธีจัดการ | วิธีพิสูจน์ |
@@ -99,13 +116,17 @@
 | NFR01 ภาษาไทย | ข้อความ UI, error และเหตุผลเป็นภาษาไทย เก็บในไฟล์ข้อความชุดเดียว `lang="th"` | AT01 + review copy |
 | NFR02 ใช้ง่าย | ตาราง 4 ห้องหน้าเดียว เหตุผลเป็นปุ่มเลือก คลิกช่องว่างแล้วเติมห้องและเวลาให้ · การประเมินกับพนักงานจริงอยู่นอกขอบเขต | AT01, AT19 |
 | NFR03 ทำรายการพร้อมกัน | SQLite `BEGIN IMMEDIATE` + PK `(room_id, slot_start_utc)` + ตรวจ `version` | AT09, AT18, IT01–IT04 |
-| NFR04 ข้อมูลตรงกัน 2 กะ | DB ไฟล์เดียวผ่าน API เดียว หน้าพนักงานโหลดใหม่หลังทำรายการและเมื่อกลับมาที่แท็บ ไม่ทำ real-time push | AT01, AT04, AT14, AT18 (2 browser context) |
+| NFR04 ข้อมูลตรงกัน 2 กะ | DB ไฟล์เดียวผ่าน API เดียว หน้าพนักงานโหลดใหม่หลังทำรายการและเมื่อกลับมาที่แท็บ ไม่ทำ real-time sync (Web Push ของ H23 ใช้เตือนเท่านั้น ข้อมูลยังมาจากการโหลดใหม่) | AT01, AT04, AT14, AT18 (2 browser context) |
 | NFR05 ความปลอดภัย | บัญชีรายคน รหัสผ่านเก็บแบบ PBKDF2 ตรวจฝั่ง server, ทุก endpoint ร้านต้องมี session, งานของเจ้าของตรวจ role, secret อยู่ใน Workers secrets, HTTPS ผ่าน Cloudflare (`ss4.zenesta.org`) | ไม่มี session → 401 · พนักงานเรียกงานเจ้าของ → 403 `FORBIDDEN` |
 | NFR06 ความเป็นส่วนตัว | endpoint สาธารณะคืนแค่สถานะช่วงเวลา ไม่มีชื่อ เบอร์ LINE | ตรวจ key ใน response สาธารณะ |
 | NFR07 ประสิทธิภาพ | ไม่ตั้งตัวเลขเป็นข้อตกลง ใช้ index ตาม S §5.2 | เวลาโหลดจาก E2E เป็นข้อมูลอ้างอิง |
 | NFR08 ความเข้ากันได้ | Playwright desktop + mobile และ axe · อุปกรณ์จริงของร้านอยู่นอกขอบเขต | screenshot 2 viewport, axe ไม่มี serious/critical |
 | NFR09 สำรองและกู้คืน | ส่วนใหญ่นอกขอบเขต README อธิบายการสำรองไฟล์ SQLite | ขั้นตอนใน README |
 | NFR10 ความน่าเชื่อถือ | ทุกคำสั่งเขียนใน transaction เดียว UI แยก `SLOT_CONFLICT` / `STALE_VERSION` / `OUTCOME_UNKNOWN` ใช้ `request_key` | AT03, AT17, AT21, IT01, IT04 |
+| NFR-N1 ความเป็นส่วนตัวของการแจ้งเตือน [H23] | payload เป็น allowlist (type, id, ห้อง, วัน, เวลา) ไม่มีชื่อ เบอร์ LINE หมายเหตุ หรือ publicRef เพราะแสดงบนหน้าจอล็อก · เข้ารหัส aes128gcm (RFC 8291) push service อ่านเนื้อหาไม่ได้ แต่เห็น endpoint, เวลา, TTL/Urgency/Topic จึงไม่ใส่ข้อมูลลูกค้าใน Topic · endpoint ไม่ออกทาง API ยกเว้นเจ้าของเครื่อง | AT-N9 |
+| NFR-N2 best effort [H23] | แถวแจ้งเตือนเขียนใน transaction เดียวกับการจอง ส่วน push ส่งหลัง commit (`waitUntil`) push ล้มเหลวไม่ทำให้การจองล้มหรือตอบช้า · กระดิ่ง + poll 30 วินาทีเป็นช่องทางหลัก | AT-N1, AT-N8 |
+| NFR-N3 ความเข้ากันได้ของ push [H23] | iPhone/iPad ต้อง iOS 16.4+ และติดตั้งบน Home Screen · ขอสิทธิ์จากการกดปุ่มเท่านั้น · สถานะ `denied` มีวิธีแก้บนจอ · Playwright ตรวจการแสดงผลของ OS ไม่ได้ ตรวจบนเครื่องจริงแทน | AT-N12, AT-N14 |
+| NFR-N4 ไม่ส่งข้อความอัตโนมัติถึงลูกค้า (C04) [H23] | ไม่มี integration LINE/SMS/อีเมล · request ขาออกมีเฉพาะ endpoint ของ push service ที่อยู่ใน allowlist และเป็นของบัญชีร้านที่ active | AT-N13 |
 | NFR11 ตรวจสอบย้อนหลัง | `booking_events` มี `actor_ref` = ชื่อพนักงาน (H9) เว็บใช้ `customer-web` · ระยะเก็บนอกขอบเขต | AT13, AT15, AT16, AT19–AT21, AT23 |
 
 ## 3. สมมติฐาน → ตัวอย่างทดสอบ
@@ -131,6 +152,8 @@
 | H15 เวลาแจ้ง = เวลา server | `classifyNotice` ใช้เวลาที่ server รับคำขอ |
 | H16 เช็กอินแล้วออกจากคิวโทรตาม | รายการ 14:00 UNCONFIRMED เช็กอิน 13:50 → ออกจากคิว confirmation ยังเป็น UNCONFIRMED |
 | H17 เกิน 30 วัน = PENDING เสมอ | พนักงานจอง +31 วัน → PENDING อยู่คิว S3 ไม่อยู่คิวโทรตาม · +30 วัน → NOT_REQUIRED |
+| H23 ขอบเขตการแจ้งเตือน | **Given** ลูกค้าจองผ่านเว็บ **Then** OWNER และ STAFF เห็นกระดิ่ง +1 · ไม่มี request ขาออกไปหาลูกค้า (ไม่มี LINE/SMS/อีเมล) · ลูกค้าไม่มีปุ่มเปิดรับ push |
+| H24 เกณฑ์เตือน | รายการ 14:00 UNCONFIRMED: sweep 11:55 ไม่เตือน · 12:00 เตือน UNCONFIRMED_SOON 1 ครั้ง · PENDING สร้างเสาร์ 19 ธ.ค. 19:00 → APPROVAL_OVERDUE ตามขอบเขตเดียวกับป้าย overdue ของ H7 |
 
 ## 4. ตัวอย่างเพิ่มสำหรับหมวด R3
 
@@ -223,6 +246,27 @@
 | V-IN3 | เบอร์ `abc` หรือ `812345678` | `INVALID_PHONE` (ตัวเลข 9–10 หลักขึ้นต้นด้วย 0) |
 | V-IN4 | `room_id` ไม่มีอยู่ | `INVALID_FIELD` |
 
+### 4.10 การแจ้งเตือน (H23, H24) · AT-N
+
+สมมติฐานร่วม: วันนี้อังคาร 15 ธ.ค. 2569 เปิด `FEATURE_NOTIFICATIONS=1`, `FEATURE_PUSH=1` · บัญชี OWNER 1 + STAFF 2 (seed demo) · ระดับ U = unit, I = integration, E = Playwright, M = ตรวจเองบนเครื่องจริง
+
+| # | Given | When | Then | ระดับ |
+|---|---|---|---|---|
+| AT-N1 | OWNER และ STAFF ล็อกอินอยู่ | ลูกค้าจองผ่านเว็บสำเร็จ | มีแถว `NEW_WEB_BOOKING` 1 แถวใน transaction เดียวกับการจอง · กระดิ่งของทั้งสองคน +1 ภายในรอบ poll ถัดไป · fault `beforeCommit` → ไม่มีทั้งการจองและแถวแจ้งเตือน · replay key เดิม → ยังมีแถวเดียว | U, I, E |
+| AT-N2 | STAFF ล็อกอิน | STAFF จอง +31 วัน (PENDING) | `APPROVAL_REQUESTED` เห็นเฉพาะ OWNER · STAFF ไม่เห็นและนับยังไม่อ่านไม่เพิ่ม · จอง +30 วัน → ไม่มีแจ้งเตือน | U, I, E |
+| AT-N3 | รายการวันนี้ 14:00 UNCONFIRMED, NOT_REQUIRED | sweep 11:55 และ 12:00 | 11:55 ไม่มี · 12:00 มี `UNCONFIRMED_SOON` 1 แถว · sweep ซ้ำไม่เพิ่ม · ยืนยันแล้วหรือ PENDING → ไม่มี · เลื่อนไป 16:00 → เตือนใหม่ตอน 14:00 | U, I |
+| AT-N4 | PENDING สร้างเสาร์ 19 ธ.ค. 19:00 | sweep วันจันทร์ 21 ธ.ค. รอบก่อนและหลังขอบเวลา | `APPROVAL_OVERDUE` เกิดในรอบเดียวกับที่ `approvalQueue.overdue` เป็นจริง · การจองยัง ACTIVE + PENDING และยังกันห้อง (ไม่อนุมัติหรือยกเลิกเอง) | U, I |
+| AT-N5 | 22 ธ.ค. มี 2 รายการ | OWNER ตั้งวันปิด 22 ธ.ค. | `CLOSED_DATE_IMPACT` 1 แถว `affectedCount = 2` · ตั้งวันปิดที่ไม่มีรายการ → ไม่มีแจ้งเตือน | I |
+| AT-N6 | STAFF มี 3 รายการยังไม่อ่าน | เปิดรายการที่ 1 แล้วกด "อ่านทั้งหมด" ระหว่างนั้นมีรายการใหม่ | ตัวเลข 3 → 2 → 0 แล้วรายการใหม่ทำให้เป็น 1 (`upToId`) · ยังไม่อ่านเกิน 99 แสดง "99+" | I, E |
+| AT-N7 | STAFF มี 3 เครื่อง | push service ตอบ 201, 410, 500 | เครื่อง 201 ได้ `last_success_at_utc` · เครื่อง 410 ถูกลบ (404 เหมือนกัน) · เครื่อง 500 `failure_count + 1` และยังอยู่ | I (gateway ปลอม) |
+| AT-N8 | gateway ช้า 10 วินาที หรือ throw | ลูกค้าจองผ่านเว็บ | ได้ 201 ทันทีโดยไม่รอ push · การจองและแถวแจ้งเตือนอยู่ครบ | I |
+| AT-N9 | – | สร้าง payload ทุกประเภท | ไม่มี key ชื่อ เบอร์ LINE หมายเหตุ จำนวนคน publicRef · ไม่เกิน 512 ไบต์ · Topic เป็น `b{id}`/`d{date}` เท่านั้น · ถอดรหัส body ที่ library สร้างแล้วได้ payload เดิม | U, I |
+| AT-N10 | – | เรียก route ใหม่ไม่มี session / ไม่มี JSON content-type / ลบ endpoint ของคนอื่น / ส่ง endpoint http หรือ host นอก allowlist | 401 / 415 / `NOT_FOUND` / `INVALID_FIELD` | I |
+| AT-N11 | STAFF มี 1 เครื่อง | กด "ส่งทดสอบ" 2 ครั้งใน 30 วินาที | ครั้งแรกได้ผลต่อเครื่อง (`SENT`) และส่งเฉพาะเครื่องของคนกด · ครั้งที่สอง `RATE_LIMITED` | I |
+| AT-N12 | Android Chrome, iPhone ที่ติดตั้งบน Home Screen (iOS ≥ 16.4), desktop Chrome/Edge/Firefox/Safari | เปิดการแจ้งเตือนจากปุ่ม แล้วกด "ส่งทดสอบ" และให้ลูกค้าจองจริง 1 รายการ | เห็นแจ้งเตือนที่ไม่มีชื่อหรือเบอร์ลูกค้า · กดแล้วเปิด `/staff/bookings/:id` · iPhone ที่ยังไม่ติดตั้งเห็นวิธีติดตั้งแทนปุ่ม | M (Playwright ตรวจ OS notification ไม่ได้) |
+| AT-N13 | integration test ดัก fetch ขาออกทั้งหมด | สร้างการจอง, ตั้งวันปิด, sweep | request ขาออกมีเฉพาะ endpoint ใน `push_subscriptions` ของบัญชี active ไม่มีปลายทางอื่น (C04) | I |
+| AT-N14 | build production | `GET /sw.js`, `GET /manifest.webmanifest`, เปิด `/staff/bookings/1` ตรง ๆ | sw.js เป็น JavaScript ไม่ใช่ `index.html` · manifest มี `display: standalone` · deep link ได้ SPA · จำลอง `denied` แล้วหน้า S7 แสดงวิธีเปิดสิทธิ์ | E |
+
 ## 5. ช่องว่างที่พบและการตัดสิน
 
 | # | ประเด็น | การตัดสิน |
@@ -243,3 +287,4 @@
 | G14 | ลูกค้าไม่มี login จึงตรวจสถานะภายหลังไม่ได้ | C3 แสดงเลขการจอง ห้อง เวลา สถานะ เงื่อนไขชำระหน้าร้าน และวิธีติดต่อร้าน |
 | G15 | เกณฑ์ต้องการราคา/มัดจำ แต่ร้านไม่มีอัตรา | D5: ชำระหน้าร้าน ไม่มีมัดจำ |
 | G16 | ภาคผนวก ข ของ S ใช้เกณฑ์ SS1 และ §5 ออกแบบสำหรับ MySQL | ใช้เกณฑ์ SS4 และ ERD ของ S บน SQLite ตรวจวันปิดใน transaction เดียวกับการจอง |
+| G17 | ตัวอย่าง H7 ใน §3 (จันทร์ 09:00 = 120 นาทีพอดีต้องเตือน) ไม่ตรงกับ `isApprovalOverdue` ที่ใช้ `> 120` ใน domain-contract §2.4 | รอ Lead ตัดสินเลือก `>` หรือ `>=` แล้วแก้อีกฝั่ง (domain-contract R-N8) AT-N4 จึงอ้างขอบเขตของฟังก์ชันแทนเวลาตายตัว |

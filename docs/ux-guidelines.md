@@ -602,6 +602,43 @@ export const LONG = {
 
 ---
 
+## 18. การแจ้งเตือน (badge, แผง, toast กับ push, การขอสิทธิ์)
+
+สเปกเต็มอยู่ใน `ux-flows.md` 2.4 "การแจ้งเตือน (กระดิ่ง + Browser push)"
+
+**Badge** [แนวทางของทีม]
+- แสดงจำนวนที่ยังไม่อ่าน สูงสุด "99+" ซ่อนเมื่อเป็น 0 ระหว่างโหลดไม่แสดงตัวเลขเก่า
+- badge ใส่ `aria-hidden` และใส่ตัวเลขใน `aria-label` ของปุ่ม เช่น "การแจ้งเตือน, ยังไม่อ่าน 3 รายการ" ห้ามให้ badge เป็นตัวบอกอย่างเดียว
+- ใช้ `font.size.sm` `tabular-nums` และขอบ 2px สีเดียวกับ header เพื่อแยก badge ออกจากพื้น
+
+**แผง (popover / sheet)**
+- ตั้งแต่ 600px เป็น popover กว้าง 380px ต่ำกว่า 600px เป็น sheet เต็มจอ (ห้ามใช้ `100vh`)
+- เปิดแล้ว focus ไปที่หัวแผง Esc ปิดแล้วคืน focus ให้ปุ่มที่เปิด คลิกนอกแผงปิดโดยไม่ย้าย focus วางแผงต่อจากปุ่มใน DOM เพื่อให้ลำดับ Tab ต่อกันเอง
+- รายการที่ยังไม่อ่านใช้จุด + ตัวหนา + พื้น ห้ามบอกด้วยสีอย่างเดียว (1.4.1) รายการด่วนมีป้าย "ด่วน" เป็นข้อความ
+- ชื่อที่อ่านออกเสียงขึ้นต้นด้วยข้อความที่เห็น (2.5.3) และใส่เวลาแบบเต็มแทนเวลาสัมพัทธ์
+- ต้องมีครบ loading (skeleton), empty และ error + "ลองใหม่" แยก error ออกจาก empty ตามหัวข้อ 8
+
+**Toast, แถบของใหม่ หรือ push: ใช้อะไรเมื่อไร**
+
+| เหตุการณ์ | ใช้ | เหตุผล |
+|---|---|---|
+| ผลของงานที่ผู้ใช้เพิ่งทำในหน้านี้ | toast `role="status"` (หัวข้อ 7) | ผู้ใช้รอผลอยู่แล้ว |
+| ข้อมูลใหม่จากคนอื่นขณะเปิดหน้า | badge + ประกาศ `aria-live="polite"` + แถบลอย "มี … ใหม่ · ดู" | ไม่ขัดงานที่ทำอยู่ ห้ามแทรกรายการใหม่จนผู้ใช้กด "ดู" เพราะเนื้อหาจะกระโดด |
+| เรื่องที่ต้องรู้แม้ไม่ได้เปิดหน้า | browser push | ใช้เฉพาะ type ที่ผู้ใช้เปิดไว้ และห้ามซ้ำกับ toast ของงานที่ผู้ใช้ทำเอง |
+| ข้อผิดพลาด | inline alert `role="alert"` | ตามหัวข้อ 7 ห้ามใช้ push หรือแถบลอยแทน |
+
+- ห้ามใช้ `role="alert"` กับการแจ้งเตือนใหม่ เพราะขัดสิ่งที่ screen reader กำลังอ่าน
+- ไฮไลต์ของใหม่แสดงประมาณ 2 วินาที และปิดเมื่อ `prefers-reduced-motion: reduce` (หัวข้อ 12)
+
+**การขอสิทธิ์ (permission priming)**
+- ห้ามขอสิทธิ์ตอนโหลดหน้า ให้อธิบายก่อนว่าจะได้อะไร แล้วเรียก `Notification.requestPermission()` จากการกดปุ่ม "เปิดการแจ้งเตือน" เท่านั้น MDN แนะนำให้ขอในการกดของผู้ใช้ https://developer.mozilla.org/en-US/docs/Web/API/Notification/requestPermission_static
+- iOS/iPadOS 16.4 ขึ้นไปรองรับ web push เฉพาะเว็บแอปที่เพิ่มไปยังหน้าจอโฮม และต้องขอสิทธิ์จากการกดของผู้ใช้ https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/
+- ทุกสถานะต้องบอกขั้นต่อไป: `denied` บอกวิธีเปิดในการตั้งค่าเบราว์เซอร์ และไม่มีปุ่มที่กดแล้วไม่เกิดผล · `unsupported` บอกว่ากระดิ่งยังใช้ได้
+- การ์ดขอสิทธิ์ในแผงปิดได้ ("ไว้ทีหลัง") หน้าตั้งค่ายังเปิดได้เสมอ
+- ข้อความบนเครื่องห้ามมีเบอร์โทร สั้น และพาไปหน้าที่ทำงานต่อได้ทันที
+
+---
+
 ## แหล่งอ้างอิงที่เปิดตรวจแล้ว
 
 - WCAG 2.2 Understanding: target-size-minimum, focus-appearance (ยืนยันว่าเป็น AAA), focus-not-obscured-minimum, accessible-authentication-minimum, redundant-entry, reflow, text-spacing, non-text-contrast (ลิงก์อยู่ในหัวข้อที่อ้าง)
@@ -610,6 +647,7 @@ export const LONG = {
 - MDN `env()`: https://developer.mozilla.org/en-US/docs/Web/CSS/env
 - W3C Thai Script Resources: https://www.w3.org/TR/thai-lreq/
 - lawsofux.com: doherty-threshold, hicks-law
+- MDN `Notification.requestPermission()` และ WebKit blog "Web Push for Web Apps on iOS and iPadOS" (เปิดตรวจ 15 ธ.ค. 2569 สำหรับหัวข้อ 18)
 
 **อ้างอิงที่ไม่ได้อ่านเนื้อหาเต็ม**
 - หน้า Apple HIG accessibility และหน้า Material 3 states โหลดเนื้อหาด้วย JavaScript ยืนยันได้แค่ว่ามีหน้านี้อยู่ ค่า 44pt มาจากแนวทางของ Apple ที่รู้กันทั่วไป

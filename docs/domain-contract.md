@@ -1,8 +1,8 @@
 # Domain Contract และ Technical Design: ระบบจองห้องประชุม (Hackathon SS4)
 
 - **ผู้จัดทำ:** right-hand:sa (ขั้น 3 ของ plan.md)
-- **อ้างอิง:** `requirements/SA-Meeting-Room-Handoff.md` (หัวข้อ 2, 4, 5, 7.2, 7.3), `plan.md` (D1–D5, H1–H22), `brief.md`, `app/docs/ux-flows.md`
-- **สถานะ:** แบบฉบับรวม H1–H22 ที่ Lead รับแล้ว ไฟล์นี้เป็นแหล่งหลักของชื่อ error code ถ้า ux-flows.md ใช้ชื่อต่างจากนี้ ให้ยึดไฟล์นี้
+- **อ้างอิง:** `requirements/SA-Meeting-Room-Handoff.md` (หัวข้อ 2, 4, 5, 7.2, 7.3), `plan.md` (D1–D5, H1–H24), `brief.md`, `app/docs/ux-flows.md`
+- **สถานะ:** แบบฉบับรวม H1–H22 ที่ Lead รับแล้ว · §2.9 การแจ้งเตือน (H23, H24) เพิ่ม 15 ธ.ค. ตามที่นูญสั่ง รอ Lead รับ · ไฟล์นี้เป็นแหล่งหลักของชื่อ error code ถ้า ux-flows.md ใช้ชื่อต่างจากนี้ ให้ยึดไฟล์นี้
 - **ตรวจกับ:** wrangler 4.158 + workerd ในเครื่อง (spike ของ Lead 15 ธ.ค.), hono 5.0.3, vite 8.4.3, react 19.3.1, @playwright/test 1.66.0, @axe-core/playwright 4.14.1
 - **เปลี่ยน platform (15 ธ.ค., นูญเลือก):** จาก VM + Bun + ไฟล์ SQLite เป็น **Cloudflare Workers + Durable Object (SQLite)** บน Free plan ไม่มีค่าใช้จ่ายและไม่ต้องใช้บัตร Bun ยังใช้เป็นตัวติดตั้ง package และรันสคริปต์ แต่ runtime ของ server คือ workerd
 
@@ -50,13 +50,16 @@ src/
     start-options.ts   getStartOptions, getEndOptions (ใช้ใน UI)
     transitions.ts     checkCancel/Reschedule/Release/Confirm/CheckIn/Approval, classifyNotice
     queues.ts          isInCallQueue, isInApprovalQueue, isApprovalOverdue, businessMinutesBetween (H21)
+    notifications.ts   ประเภทแจ้งเตือน, dedupe, payload, รอบตรวจตามเวลา (§2.9, H23–H24)
     grid.ts            buildScheduleSnapshot
   contracts/           [Lead; software+web ต้องตกลงกันก่อนแก้] api-types.ts (DTO, envelope)
   data/                [software] schema.sql, migrate.ts, transaction.ts, seed.ts, invariants.ts, repos/* (รับ SqlStorage เป็นอาร์กิวเมนต์)
-  services/            [software] use case ละไฟล์ + clock.ts, idempotency.ts, faults.ts, password.ts (PBKDF2)
+  services/            [software] use case ละไฟล์ + clock.ts, idempotency.ts, faults.ts, password.ts (PBKDF2), events.ts (hook ของ domain event)
+                       notifications/ = feature folder (§2.9.8)
+  infra/               [software] web-push/gateway.ts: ส่ง Web Push (§2.9.9)
   store/               [software] booking-store.ts: class BookingStore extends DurableObject เปิด RPC method ละ use case, migrate ใน blockConcurrencyWhile
   api/                 [software] worker.ts (entry: export default + export BookingStore), app.ts, auth.ts, error-mapping.ts, projections.ts, routes/{public,staff,session,test-only}.ts
-  web/                 [web] main.tsx, App.tsx, api-client/, state/, copy/messages.th.ts (ข้อความไทยต่อ ReasonCode)
+  web/                 [web] main.tsx, App.tsx, api-client/, state/, copy/messages.th.ts (ข้อความไทยต่อ ReasonCode), features/notifications/, sw/sw.ts
   ui/                  [web] component kit + theme/tokens.css
   pages/               [web] customer/*, staff/*
 scripts/               [software] check-layers.ts
@@ -71,8 +74,9 @@ tests/unit | tests/integration  [software]      tests/e2e  [qa]
 | domain | domain | `node:*`, `cloudflare:*`, react, fetch, `new Date()`/`Date.now()` ที่ไม่มีอาร์กิวเมนต์ |
 | contracts | `import type` จาก domain | ค่า runtime |
 | data | domain, type `SqlStorage` | services, store, api, web |
-| services | domain, data, contracts | store, api, web, hono |
-| store | services, data, `cloudflare:workers` | api, web, hono |
+| services | domain, data, contracts | store, api, web, hono, infra |
+| infra | domain, `import type` จาก `services/notifications/ports`, `@block65/webcrypto-web-push` | data, store, api, web |
+| store | services, data, infra, `cloudflare:workers` | api, web, hono |
 | api | store (ผ่าน RPC stub เท่านั้น), domain, contracts, hono | data, services |
 | web/ui/pages | domain, contracts, ui | data, services, api |
 
@@ -247,10 +251,12 @@ export const BOOKING_RULES = {
   approvalOverdueBusinessMinutes: 120,                // H7 + H21
   cleaningMayExtendPastClose: true,                   // H1
   noShowReleasesCleaning: true,                       // H5
+  unconfirmedSoonAlertMinutes: 120,                   // H24 (การแจ้งเตือน §2.9)
+  notificationRetentionDays: 30,                      // §2.9.4
   shopContact: { phone: '02-000-0000', line: '@example-cowork', isSample: true },  // H22 ค่าตัวอย่าง ติดป้าย "ตัวอย่าง"
   maxPartySize: 50, nameMaxLength: 100, notesMaxLength: 500, lineMaxLength: 100,  // ค่าที่ SA ตั้ง
   assumptionIds: ['H1','H2','H3','H4','H5','H6','H7','H8','H9','H10','H11','H12','H13',
-                  'H14','H15','H16','H17','H18','H19','H20','H21','H22'],   // ใช้ทำป้าย "สมมติฐาน" ผ่าน /meta
+                  'H14','H15','H16','H17','H18','H19','H20','H21','H22','H23','H24'],   // ใช้ทำป้าย "สมมติฐาน" ผ่าน /meta
 } as const;
 export type BookingRules = typeof BOOKING_RULES;
 ```
@@ -359,7 +365,7 @@ export function getEndOptions(
   - `localDate ≤ today` และ `startsAt − now ≤ 60m` (H3: ค้างอยู่จนพนักงานจัดการ)
   - แต่ละรายการมี flag `releasable`
 - `isInApprovalQueue(b)` = ACTIVE + PENDING ไม่จำกัดวัน
-- `isApprovalOverdue(b, now, closedDates)` = `businessMinutesBetween(b.createdAt, now, closedDates) > 120` (H7)
+- `isApprovalOverdue(b, now, closedDates)` = `businessMinutesBetween(b.createdAt, now, closedDates) >= 120` (H7, ครบ 120 นาทีพอดีก็เตือน ตรงกับตัวอย่างใน traceability)
 - `businessMinutesBetween(from, to, closedDates, cfg)` (H21):
   - วนทีละวันท้องถิ่นจาก `localDateOf(from)` ถึง `localDateOf(to)`
   - ข้ามวันอาทิตย์และวันใน `closedDates`
@@ -484,6 +490,8 @@ CREATE TABLE closed_date_events (           -- ประวัติการต
 ) STRICT;
 ```
 
+ตารางของการแจ้งเตือน (`notifications`, `notification_cursors`, `notification_reads`, `push_subscriptions`) อยู่ใน migration 2 ดู §2.9.3
+
 กติกาที่ต้องเป็นจริงเสมอ (`data/db/invariants.ts` ตรวจท้าย seed และใน `afterEach`):
 - ACTIVE มี claim ตรงกับ `expandSlots` ทุกช่อง
 - ไม่ ACTIVE มี claim 0 แถว
@@ -586,7 +594,7 @@ CREATE TABLE closed_date_events (           -- ประวัติการต
 
 | Method Path | Request | หมายเหตุ |
 |---|---|---|
-| `GET /api/staff/schedule?date=` (getSchedule) | – | `{ serverNow, schedule: ScheduleSnapshot(STAFF), closed:{date,reason}\|null, bookings:[StaffBookingView], counts:{callQueue, approvalQueue} }` |
+| `GET /api/staff/schedule?date=` (getSchedule) | – | `{ serverNow, schedule: ScheduleSnapshot(STAFF), closed:{date,reason}\|null, bookings:[StaffBookingView], counts:{callQueue, approvalQueue, notificationsUnread, notificationsUnreadCapped} }` · 2 ค่าหลังมาจาก §2.9.5 |
 | `GET /api/staff/queues` (getWorkQueues) | – | `{ serverNow, callQueue:[StaffBookingView & {releasable}], approvalQueue:[StaffBookingView & {overdue, businessMinutesWaiting}] }` |
 | `GET /api/staff/bookings/:id` (getBookingDetail) | – | `{ serverNow, booking, events, allowedActions }` |
 | `POST /api/staff/bookings` | draft + `source` | เกิน 30 วันได้ PENDING (H17) |
@@ -737,6 +745,428 @@ reopenClosedDate(staff, date, now):
 | **สัญญา UX** | `getStartOptions`/`getEndOptions` ให้ reason เท่ากับ `validateBookingRequest` ทุก start×end × 3 ค่าของ now × 2 channel | snapshot จาก API แล้วเทียบผล POST จริง | reason บนจอตรงกับ error |
 | **NFR06** | projection | JSON public ไม่มีคีย์ต้องห้าม | – |
 
+## 2.9 การแจ้งเตือน (in-app + Web Push)
+
+เพิ่ม 15 ธ.ค. ตามที่นูญสั่ง (H23, H24) ใช้กับ STAFF และ OWNER เท่านั้น ลูกค้าไม่ได้รับ push
+
+### 2.9.1 ขอบเขต และเหตุผลที่ไม่ขัด C04
+
+- มี 2 ฟีเจอร์ แยก flag กัน
+  - **ศูนย์แจ้งเตือนในแอป** (`FEATURE_NOTIFICATIONS`): กระดิ่งที่หัวจอพนักงาน มีตัวเลขยังไม่อ่าน และรายการแจ้งเตือน
+  - **Web Push** (`FEATURE_PUSH`, ต้องเปิด `FEATURE_NOTIFICATIONS` ด้วย): ส่งแจ้งเตือนไปที่อุปกรณ์ที่พนักงานกดเปิดรับเอง
+- **ไม่ขัด C04, BR10 และ SA บรรทัด 80, 152**
+  - ระบบไม่ส่ง LINE, SMS หรืออีเมลอัตโนมัติไปหาลูกค้าหรือเจ้าของ
+  - การแจ้งเตือนอยู่ในเครื่องมือของร้านเอง และไปถึงเฉพาะบัญชีพนักงานที่ล็อกอินและเปิดรับบนอุปกรณ์ของตัวเอง
+  - พนักงานยังโทรหรือ LINE หาลูกค้าและเจ้าของด้วยมือเหมือนเดิม
+- **ไม่ขัด SA บรรทัด 566**: การแจ้งเตือนไม่เปลี่ยนสถานะการจอง ไม่อนุมัติและไม่ยกเลิกอะไรเอง
+- push เป็น best effort คือช่องทางเสริม ช่องทางหลักคือกระดิ่งในแอป ซึ่งรีเฟรชทุก 30 วินาทีอยู่แล้ว
+
+### 2.9.2 ประเภทการแจ้งเตือน
+
+```ts
+// src/domain/notifications.ts (pure)
+export const NOTIFICATION_TYPES = ['NEW_WEB_BOOKING', 'APPROVAL_REQUESTED', 'APPROVAL_OVERDUE',
+  'UNCONFIRMED_SOON', 'BOOKING_CHANGED_BY_OTHER', 'CLOSED_DATE_IMPACT'] as const;
+export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
+export type Audience = 'ALL_STAFF' | 'OWNER_ONLY' | 'ONE_STAFF';   // ALL_STAFF รวม OWNER
+```
+
+| type | ผู้รับ | เกิดเมื่อ | dedupe_key | push (TTL · Urgency) |
+|---|---|---|---|---|
+| `NEW_WEB_BOOKING` | ALL_STAFF | `createBooking` ที่ actor = `CUSTOMER_WEB` commit แล้ว | `NEW_WEB_BOOKING:{bookingId}` | 1 ชม. · normal |
+| `APPROVAL_REQUESTED` | OWNER_ONLY | รายการเข้าสู่ `approval = PENDING`: staff จองเกิน 30 วัน หรือเลื่อนจนกลายเป็น PENDING (H17) · รายการที่ PENDING อยู่แล้วและถูกเลื่อนไม่นับ | `APPROVAL_REQUESTED:{bookingId}:v{versionหลังเปลี่ยน}` | 4 ชม. · normal |
+| `APPROVAL_OVERDUE` | ALL_STAFF (เจ้าของตัดสิน พนักงานโทรหรือ LINE ตามเจ้าของตาม BR10) | ตามเวลา: `isApprovalOverdue(b, now, closedDates)` เป็นจริง (H7, H21, H24) ใช้ฟังก์ชันเดียวกับป้าย overdue ในคิว | `APPROVAL_OVERDUE:{bookingId}` | 2 ชม. · high |
+| `UNCONFIRMED_SOON` | ALL_STAFF | ตามเวลา: ACTIVE, approval ∈ {NOT_REQUIRED, APPROVED}, UNCONFIRMED, NOT_ARRIVED และ `0 < startsAt − now ≤ 120 นาที` (H24) | `UNCONFIRMED_SOON:{bookingId}:{starts_at_utc}` (เลื่อนเวลาแล้วเตือนใหม่ได้) | ถึงเวลาเริ่ม (อย่างน้อย 60 วินาที) · high |
+| `BOOKING_CHANGED_BY_OTHER` (ทางเลือก, ปิดไว้ก่อน `notifyChangedByOther: false`) | ALL_STAFF ยกเว้นคนที่แก้เอง (`actor_staff_id`) ตรงกับ ux-flows | staff บันทึก RESCHEDULED/CANCELLED/RELEASED_NO_SHOW กับรายการที่ `local_date` = วันนี้ (ตอบคำถามข้อ 3 ของ ux-flows: เฉพาะวันนี้ เพื่อไม่ให้แจ้งถี่) | `BOOKING_CHANGED_BY_OTHER:{eventId}` | 1 ชม. · low |
+| `CLOSED_DATE_IMPACT` | ALL_STAFF | `setClosedDate` commit แล้ว และ `affectedBookings ≥ 1` (H8: พนักงานต้องโทรแจ้งลูกค้า) | `CLOSED_DATE_IMPACT:{closedDateEventId}` | 12 ชม. · normal |
+
+กติกา dedupe:
+- เขียนด้วย `INSERT … ON CONFLICT(dedupe_key) DO NOTHING` ทำให้รอบตรวจซ้ำ, alarm ที่รันซ้ำ (at-least-once) และคำขอ replay (IT01) ไม่สร้างแถวซ้ำ
+- key สร้างจากฟังก์ชัน `dedupeKey(type, parts)` ใน domain ที่เดียว ความยาว 8–120 ตัว
+
+**payload** (allowlist ใน `buildNotificationPayload`, ไม่เกิน 512 ไบต์):
+
+```ts
+export interface NotificationPayload {
+  v: 1; notificationId: number; type: NotificationType;
+  bookingId: number | null; roomId?: string; localDate?: LocalDate; start?: LocalTime; end?: LocalTime;
+  affectedCount?: number;       // CLOSED_DATE_IMPACT
+}
+```
+
+ห้ามใส่ชื่อลูกค้า เบอร์ LINE หมายเหตุ จำนวนคน หรือ publicRef ใน payload และใน push เพราะ OS แสดงข้อความ push บนหน้าจอล็อก ข้อความไทยประกอบที่ฝั่ง web จาก `type` + payload
+
+**ชื่อในกระดิ่งกับใน push ต่างกัน:**
+- รายการในกระดิ่ง (S6) แสดงชื่อลูกค้าได้ เพราะ API join `customerName` และ `actorDisplayName` จากตาราง `bookings`/`staff` ตอนอ่าน ผ่าน session ไม่ได้เก็บไว้ในแถว notification
+- ข้อความ push ใน sw.js ต้องตัด `{name}` ออกจาก copy ของ ux-flows (ต้องให้ UX ปรับ ดูรายงาน)
+
+### 2.9.3 DDL (migration 2)
+
+- เพิ่มเป็น migration ลำดับที่ 2
+- `migrate.ts` รันใน `transactionSync` เดียวกับการเปลี่ยน `schema_meta.version` จาก 1 เป็น 2
+- FK ทุกตัวเป็นแบบปกติ ห้าม DEFERRABLE (R-DO3)
+- ชื่อคอลัมน์ใช้แบบเดียวกับตารางเดิม (`*_id`, `*_at_utc`, `*_json`) ซึ่งตรงกับ id, created_at, payload ในโจทย์
+
+```sql
+CREATE TABLE notifications (
+  notification_id INTEGER PRIMARY KEY,            -- เพิ่มขึ้นเรื่อย ๆ ใช้เป็น cursor ของรายการและของการอ่าน
+  type TEXT NOT NULL CHECK (type IN ('NEW_WEB_BOOKING','APPROVAL_REQUESTED','APPROVAL_OVERDUE',
+                                     'UNCONFIRMED_SOON','BOOKING_CHANGED_BY_OTHER','CLOSED_DATE_IMPACT')),
+  audience TEXT NOT NULL CHECK (audience IN ('ALL_STAFF','OWNER_ONLY','ONE_STAFF')),
+  recipient_staff_id TEXT REFERENCES staff(staff_id),
+  actor_staff_id TEXT REFERENCES staff(staff_id),   -- คนที่ทำให้เกิด (ไม่แจ้งกลับหาตัวเอง) · NULL = ระบบหรือลูกค้า
+  booking_id INTEGER REFERENCES bookings(booking_id),
+  local_date TEXT CHECK (local_date IS NULL OR local_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+  payload_json TEXT NOT NULL CHECK (json_valid(payload_json) AND length(payload_json) <= 512),
+  dedupe_key TEXT NOT NULL UNIQUE CHECK (length(dedupe_key) BETWEEN 8 AND 120),
+  created_at_utc TEXT NOT NULL,
+  push_status TEXT NOT NULL DEFAULT 'PENDING' CHECK (push_status IN ('PENDING','DONE','SKIPPED')),
+  push_attempts INTEGER NOT NULL DEFAULT 0 CHECK (push_attempts >= 0),
+  CHECK ((audience = 'ONE_STAFF') = (recipient_staff_id IS NOT NULL)),
+  CHECK (booking_id IS NOT NULL OR local_date IS NOT NULL)
+) STRICT;
+CREATE INDEX ix_notifications_created ON notifications (created_at_utc);
+CREATE INDEX ix_notifications_push ON notifications (push_status, notification_id);
+
+CREATE TABLE notification_cursors (               -- 1 แถวต่อบัญชี: อ่านถึง id ไหนแล้ว
+  staff_id TEXT PRIMARY KEY REFERENCES staff(staff_id),
+  read_through_id INTEGER NOT NULL DEFAULT 0 CHECK (read_through_id >= 0),
+  updated_at_utc TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE notification_reads (                 -- อ่านทีละรายการ เก็บเฉพาะ id ที่มากกว่า read_through_id
+  staff_id TEXT NOT NULL REFERENCES staff(staff_id),
+  notification_id INTEGER NOT NULL REFERENCES notifications(notification_id) ON DELETE CASCADE,
+  read_at_utc TEXT NOT NULL,
+  PRIMARY KEY (staff_id, notification_id)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE push_subscriptions (
+  subscription_id INTEGER PRIMARY KEY,
+  staff_id TEXT NOT NULL REFERENCES staff(staff_id),
+  endpoint TEXT NOT NULL UNIQUE CHECK (endpoint GLOB 'https://*' AND length(endpoint) <= 1024),
+  p256dh TEXT NOT NULL CHECK (length(p256dh) = 87),        -- base64url ไม่มี padding ของ P-256 65 ไบต์
+  auth TEXT NOT NULL CHECK (length(auth) = 22),            -- base64url ของ 16 ไบต์
+  ua_label TEXT CHECK (ua_label IS NULL OR length(ua_label) <= 60),   -- เช่น "iPhone · Safari" ไม่เก็บ User-Agent เต็ม
+  vapid_key_id TEXT NOT NULL CHECK (length(vapid_key_id) = 8),        -- 8 ตัวแรกของ VAPID public key ตอน subscribe
+  created_at_utc TEXT NOT NULL,
+  last_success_at_utc TEXT,
+  failure_count INTEGER NOT NULL DEFAULT 0 CHECK (failure_count >= 0)
+) STRICT;
+CREATE INDEX ix_push_subs_staff ON push_subscriptions (staff_id);
+```
+
+**ทำไมใช้ cursor + ตาราง reads แทน reads อย่างเดียว**
+- ต้องรองรับทั้ง "อ่านทีละรายการ" (`ids`) และ "อ่านทั้งหมด" ถ้าใช้ cursor อย่างเดียว จะทำเครื่องหมายอ่านทีละรายการไม่ได้
+- ถ้าใช้ reads อย่างเดียว "อ่านทั้งหมด" ต้องเขียนแถวเท่ากับจำนวนรายการ และการนับยังไม่อ่านต้องสแกนทุกแถวในช่วง 30 วัน
+- การนับนี้รันทุก 30 วินาทีต่อเครื่อง Free plan ให้อ่านได้ 5 ล้านแถวต่อวัน 1 เครื่องที่เปิดทั้งวันยิงประมาณ 2,880 ครั้งต่อวัน
+- แบบนี้นับเฉพาะแถวที่ `notification_id > read_through_id` ผ่าน PK และหยุดที่ 100 แถว (`unreadCount` สูงสุด 99 UI แสดง "99+")
+- "อ่านทั้งหมด" = ตั้ง `read_through_id = max(เดิม, upToId)` แล้วลบ reads ที่ ≤ ค่านั้น เขียนไม่กี่แถว
+- ถ้ายังไม่มีแถว cursor ถือว่า `read_through_id = 0`
+
+```sql
+-- unreadCount ของ (staffId, role, C = read_through_id)
+SELECT COUNT(*) FROM (
+  SELECT 1 FROM notifications n
+  WHERE n.notification_id > :C
+    AND (n.audience = 'ALL_STAFF' OR (n.audience = 'OWNER_ONLY' AND :role = 'OWNER') OR n.recipient_staff_id = :staffId)
+    AND (n.actor_staff_id IS NULL OR n.actor_staff_id <> :staffId)
+    AND NOT EXISTS (SELECT 1 FROM notification_reads r WHERE r.staff_id = :staffId AND r.notification_id = n.notification_id)
+  LIMIT 100);
+```
+
+`/api/__test__/reset` ต้องลบ `notification_reads`, `notification_cursors`, `notifications`, `push_subscriptions` ก่อนลบ `bookings` และ `staff` เพราะ FK ตรวจทันที
+
+### 2.9.4 การเก็บข้อมูลและงานล้างข้อมูล
+
+| ข้อมูล | เก็บ | ล้างเมื่อ |
+|---|---|---|
+| `notifications` (+ `notification_reads` ลบตามด้วย CASCADE) | 30 วัน (`notificationRetentionDays`) | รอบ sweep แรกของวัน (หลัง 06:00 ICT) ลบแถวที่ `created_at_utc < now − 30 วัน` ครั้งละไม่เกิน 500 แถว |
+| `push_status = 'PENDING'` ที่ค้าง | 15 นาที | เกิน 15 นาที หรือ `push_attempts ≥ 3` ให้เปลี่ยนเป็น `SKIPPED` เพราะ push ที่ช้าเกินไม่มีประโยชน์ แถวยังแสดงในกระดิ่ง |
+| `push_subscriptions` | จนกว่าจะใช้ไม่ได้ | ลบทันทีเมื่อได้ 404 หรือ 410 · ลบเมื่อ `failure_count ≥ 5` และไม่สำเร็จเลยใน 7 วัน · ลบของบัญชีที่ `is_active = 0` ในรอบล้างประจำวัน · ลบเมื่อผู้ใช้ปิดรับ หรือ logout บนเครื่องนั้น |
+| `notification_cursors` | ตลอด (1 แถวต่อบัญชี) | – |
+
+### 2.9.5 HTTP API
+
+ทุก route ต้องมี session (`rb_staff_session`) ใส่ `Cache-Control: no-store` และใช้กฎ CSRF เดิมของ §2.6 คือ cookie `SameSite=Strict` และ route แก้ไขต้องมี `Content-Type: application/json` (ไม่งั้น 415) บัญชีที่ `must_change_password = 1` เรียกไม่ได้ เหมือน route พนักงานอื่น ใช้ error code เดิมทั้งหมด ไม่มีรหัสใหม่
+
+| Method Path | Request | Response 2xx |
+|---|---|---|
+| `GET /api/staff/notifications?cursor&limit` | `cursor` = notificationId (ดึงรายการที่เก่ากว่านี้), `limit` 1–50 ค่าเริ่ม 20 | `{ serverNow, items:[NotificationView], nextCursor: number \| null, unreadCount, unreadCapped }` เรียงใหม่ไปเก่า เห็นเฉพาะ audience ของตัวเอง |
+| `POST /api/staff/notifications/read` | `{ ids: number[] }` (1–100) หรือ `{ all: true, upToId: number }` | `{ serverNow, unreadCount, unreadCapped }` · id ที่ไม่มีหรือมองไม่เห็นถูกข้ามเงียบ ๆ (ไม่บอกว่ามีอยู่) · `upToId` กันไม่ให้รายการที่มาทีหลังถูกนับว่าอ่านแล้ว |
+| `GET /api/staff/notifications/unread-count` | – | `{ serverNow, unreadCount, unreadCapped, latestId }` สำหรับหน้าที่ไม่ได้ poll schedule |
+| `GET /api/staff/push/vapid-public-key` | – | `{ serverNow, enabled, publicKey: string \| null }` · `enabled = false` เมื่อ `FEATURE_PUSH ≠ 1` หรือไม่มี secret |
+| `GET /api/staff/push/subscriptions` | – | `{ serverNow, devices:[{subscriptionId, uaLabel, createdAt, lastSuccessAt, failureCount, isThisDevice}] }` เฉพาะของตัวเอง (`isThisDevice` เทียบกับ query `endpoint` ถ้าส่งมา) |
+| `POST /api/staff/push/subscriptions` | `{ endpoint, keys:{p256dh, auth}, expirationTime?, uaLabel? }` (รูปเดียวกับ `PushSubscription.toJSON()`) | `201 { serverNow, subscriptionId }` · endpoint เดิมทับเป็นของบัญชีนี้ (เครื่องเปลี่ยนคนใช้) · เกิน 5 เครื่องต่อบัญชี ลบเครื่องที่สำเร็จล่าสุดเก่าที่สุด |
+| `DELETE /api/staff/push/subscriptions` | `{ endpoint }` | `204` · endpoint ของบัญชีอื่นหรือไม่มีได้ `NOT_FOUND` |
+| `POST /api/staff/push/test` | `{}` | `200 { serverNow, results:[{subscriptionId, uaLabel, outcome:'SENT'\|'GONE'\|'FAILED', status}] }` ส่งเฉพาะเครื่องของคนกด รอผลจริง (ไม่ใช้ waitUntil) · กดถี่กว่า 1 ครั้ง/30 วินาที ได้ `RATE_LIMITED` · ไม่มีเครื่องได้ `results: []` |
+
+```ts
+// contracts/api-types.ts (เพิ่ม)
+export interface NotificationView {
+  notificationId: number; type: NotificationType; createdAt: IsoInstant; read: boolean;
+  bookingId: number | null; data: Omit<NotificationPayload, 'v' | 'notificationId' | 'type' | 'bookingId'>;
+  customerName: string | null;      // join ตอนอ่าน เฉพาะใน API ที่มี session ไม่อยู่ใน push
+  actorDisplayName: string | null;  // BOOKING_CHANGED_BY_OTHER
+}
+```
+
+ตรวจข้อมูล subscription (ไม่ผ่านได้ `INVALID_FIELD` + `fieldErrors`):
+- `endpoint` ต้องเป็น https และ host อยู่ใน allowlist ของ push service `PUSH_ENDPOINT_HOSTS` ใน config: `fcm.googleapis.com`, `*.push.services.mozilla.com`, `*.push.apple.com`, `*.notify.windows.com`
+  - allowlist กันไม่ให้บัญชีที่ล็อกอินได้สั่ง DO ส่ง POST ไปยัง URL ใดก็ได้ (SSRF)
+  - ต้องยืนยันรายชื่อ host กับอุปกรณ์จริงในขั้น 12 (ดู R-N7)
+- `p256dh` ยาว 87 ตัว และ `auth` ยาว 22 ตัว เป็น base64url (ตัด `=` ออกก่อนตรวจ)
+- `uaLabel` ไม่เกิน 60 ตัว
+
+**ส่วนที่เพิ่มใน route เดิม** (additive, Lead + web ต้องรับ):
+- `GET /api/staff/schedule` เพิ่ม `counts.notificationsUnread` และ `counts.notificationsUnreadCapped` ทำให้ตัวเลขบนกระดิ่งมากับการ poll ทุก 30 วินาทีที่มีอยู่แล้ว ไม่ต้องยิงคำขอเพิ่ม
+- `GET /api/staff/session` และ `POST /api/staff/session` เพิ่ม `features: { notifications: boolean, push: boolean }` ให้ UI ซ่อนกระดิ่งหรือปุ่มเปิดรับเมื่อปิด flag
+
+**โหมดทดสอบ** (เฉพาะ `APP_TEST_MODE=1`): `POST /api/__test__/sweep {now?}` สั่งรอบตรวจตามเวลาทันที ใช้ใน E2E
+
+### 2.9.6 ลำดับการทำงานและการจัดการความล้มเหลว
+
+หลัก: แถว `notifications` เขียนใน transaction เดียวกับการเปลี่ยนการจอง ส่วน push ส่งหลัง commit เท่านั้น push ช้าหรือล้มเหลวต้องไม่ทำให้การจองล้มหรือตอบช้า
+
+```
+Worker (Hono) → DO RPC เช่น createBooking(actor, key, draft, now)
+  DO: inWriteTransaction(sql =>
+        ... bookings + claims + booking_events (เหมือน §2.7)
+        recordBookingEvent(sql, evt)          // services/events.ts: INSERT booking_events แล้วเรียก hook ที่ลงทะเบียนไว้
+          └ notifications hook (sync)         // decideForBookingEvent() → INSERT … ON CONFLICT(dedupe_key) DO NOTHING
+                                              // push_status = 'PENDING' ถ้าเปิด push ไม่งั้น 'SKIPPED'
+      )                                       // throw ที่ไหนก็ rollback ทั้งการจองและแถวแจ้งเตือน
+  DO: if (push เปิด && มีแถว PENDING) ctx.waitUntil(this.push.drain())   // ไม่ await
+  DO → Worker → 201 ทันที (ไม่รอ push)
+
+push.drain()   ทำทีละรอบ (in-memory flag กันสองรอบซ้อน เพราะ DO สลับคำขอได้ตอน await fetch)
+  1. แถว PENDING เรียงตาม id ไม่เกิน 10 แถว แล้วตั้ง push_attempts + 1
+  2. ผู้รับ = staff ที่ is_active = 1, audience ตรง และไม่ใช่ actor_staff_id → push_subscriptions ของคนเหล่านั้น
+  3. ส่งทีละไม่เกิน 6 คำขอพร้อมกัน รวมไม่เกิน 40 fetch ต่อรอบ (เผื่อจาก limit 50 subrequest) timeout 5 วินาทีต่อคำขอ
+  4. เขียนผลแต่ละคำขอด้วย transactionSync สั้น ๆ (ไม่มี await อยู่ข้างใน)
+  5. แถวที่ส่งครบทุกเครื่องแล้ว (สำเร็จหรือไม่ก็ตาม) เป็น DONE ถ้าส่งไม่ครบเพราะเกินเพดาน ให้คง PENDING ไว้ให้รอบ alarm ถัดไปส่งต่อ
+```
+
+| ผลจาก push service | ทำอะไร |
+|---|---|
+| 201 | `last_success_at_utc = now`, `failure_count = 0` |
+| 404, 410 | ลบ subscription ทันที (RFC 8030 ใช้ 404 กับ subscription หมดอายุ · Apple: 410 "device token has expired" · Mozilla: 404/410 "should not be used again") |
+| 413 | log error (payload เกิน ซึ่งไม่ควรเกิด เพราะ library pad เป็น 4096 ไบต์และ payload ≤ 512) `failure_count + 1` |
+| 400, 403 | `failure_count + 1` และ log (มักเกิดจาก VAPID ผิดหรือเปลี่ยนกุญแจ ดู R-N5) |
+| 429, 5xx, timeout, network error | `failure_count + 1` ไม่ส่งซ้ำในรอบนี้ (push ช้าไม่มีประโยชน์ และกระดิ่งยังแจ้งอยู่) |
+| exception ในการเข้ารหัส | log แล้วข้าม subscription นั้น ไม่ throw ออกจาก drain |
+
+- **DO ถูก evict ก่อนส่งเสร็จ:** แถวยัง PENDING รอบ alarm ถัดไป (≤ 5 นาที) ส่งต่อ ถ้าเกิน 15 นาทีหรือพยายามครบ 3 รอบ เปลี่ยนเป็น SKIPPED
+- **ส่งซ้ำได้ (at-least-once):** ถ้า DO ตายหลังส่งแต่ก่อนบันทึก DONE เครื่องอาจได้ซ้ำ ใช้ header `Topic` และ `tag` ของ notification เดียวกัน OS จึงแทนที่ของเดิมแทนการแสดงสองอัน
+- **VAPID JWT:** สร้างครั้งเดียวต่อ origin ของ push service แล้วเก็บไว้ในหน่วยความจำของ DO จนเหลืออายุ 1 ชม. (library ตั้ง `exp` 12 ชม.) เพราะ Apple ระบุว่าไม่ควรสร้าง JWT ใหม่บ่อยกว่าชั่วโมงละครั้ง
+- **Header ต่อ push:** `TTL` และ `Urgency` ตามตาราง §2.9.2 · `Topic` = `b{bookingId}` หรือ `d{yyyymmdd}` (ไม่เกิน 32 ตัว base64url ไม่มีข้อมูลลูกค้า) ทำให้ push ที่ยังค้างของรายการเดียวกันถูกแทนที่ · `Content-Encoding: aes128gcm`
+
+**รอบตรวจตามเวลา (sweep) ด้วย Durable Object Alarm**
+
+```
+alarm():  try { sweep(clock.now()) } finally { scheduleNext() }
+sweep(now):
+  tx: APPROVAL_OVERDUE   สำหรับ ACTIVE + PENDING ที่ isApprovalOverdue(b, now, closedDates)
+      UNCONFIRMED_SOON   สำหรับรายการที่เข้าเงื่อนไข §2.9.2 (ใช้ index ix_bookings_call_queue)
+      ทั้งสองแบบใช้ INSERT … ON CONFLICT DO NOTHING
+  tx: ล้างข้อมูลตาม §2.9.4 (เฉพาะรอบแรกของวันหลัง 06:00 ICT)
+  await push.drain()
+scheduleNext(): ถ้าเวลาท้องถิ่นอยู่ในช่วง 06:00–20:30 → setAlarm(now + 5 นาที) ไม่งั้น → setAlarm(06:00 ของวันถัดไป)
+constructor (ใน blockConcurrencyWhile หลัง migrate): if (getAlarm() === null) setAlarm(now + 60 วินาที)
+```
+
+- เริ่มตั้งแต่ 06:00 เพราะรายการ 08:00 ต้องเตือน UNCONFIRMED_SOON ตอน 06:00 (H24) และจบ 20:30 เพราะหลัง 20:00 ไม่มีรายการเริ่มแล้ว
+- วันอาทิตย์และวันปิดก็ยังรัน เพราะงานเบาและทำให้โค้ดไม่ต้องรู้เรื่องวันปิด
+- ถ้า `alarm()` throw ระบบจะรันซ้ำให้เอง (สูงสุด 6 ครั้ง backoff เริ่ม 2 วินาที) dedupe จึงทำให้การรันซ้ำปลอดภัย และ `finally` ตั้งรอบถัดไปไว้แล้ว
+
+**ทำไมใช้ DO Alarm แทน Cron Trigger** (เอกสาร Cloudflare ธ.ค. 2569)
+
+| | DO Alarm (เลือก) | Cron Trigger |
+|---|---|---|
+| ตั้งค่า | ไม่ต้องแก้ `wrangler.jsonc` โค้ดอยู่ใน DO ที่มีข้อมูลอยู่แล้ว | `triggers.crons` + `scheduled()` ใน worker.ts แล้วเรียก DO ผ่าน RPC อีกทอด |
+| ข้อจำกัด Free | 1 alarm ต่อ object · นับเป็น DO request · `setAlarm()` คิดเป็นเขียน 1 แถว · wall time 15 นาที | 5 cron ต่อ account (ใช้ร่วมกับ Worker อื่นของนูญ) · CPU 10 ms ต่อครั้ง · เวลาเป็น UTC · เปลี่ยนแล้วอาจใช้เวลาถึง 15 นาทีกว่าจะมีผล |
+| ปริมาณ | ประมาณ 175 ครั้ง/วัน (06:00–20:30 ทุก 5 นาที) = 175 request + 175 แถวที่เขียน จาก 100,000 | 288 ครั้ง/วัน ถ้าทุก 5 นาที และปลุก DO ทั้งคืน |
+| เมื่อล้มเหลว | retry อัตโนมัติ 6 ครั้ง | ไม่มี retry ในตัว รอรอบหน้า |
+| ทดสอบ | `runDurableObjectAlarm(stub)` ใน `cloudflare:test` | `createScheduledController()` หรือ `GET /cdn-cgi/local/scheduled` |
+
+ทางสำรอง: ถ้า alarm มีปัญหาบน production ให้เพิ่ม `"triggers": { "crons": ["*/5 * * * *"] }` และ `scheduled()` ที่เรียก RPC `sweep()` ตัวเดิม เปลี่ยนแค่ wrangler 1 บรรทัดและ handler 3 บรรทัด
+
+### 2.9.7 การ poll สำรอง
+
+- หน้าพนักงานรีเฟรชทุก 30 วินาที เมื่อกลับมาที่แท็บ และหลังทำรายการ (ux-flows §2.1) ตัวเลขบนกระดิ่งมากับ `counts.notificationsUnread` ใน `/api/staff/schedule`
+- หน้าที่ไม่ได้ poll schedule (เช่นรายละเอียดการจองบนมือถือ) เรียก `/api/staff/notifications/unread-count` ด้วยรอบเดียวกัน
+- เมื่อ service worker ได้รับ push จะ `postMessage({ kind: 'notification' })` ไปยังหน้าที่เปิดอยู่ หน้าจึงรีเฟรชตัวเลขทันทีโดยไม่ต้องรอรอบ 30 วินาที
+- ถ้าไม่มี push (ปฏิเสธสิทธิ์, iOS ที่ไม่ได้ติดตั้ง, เครือข่ายบล็อก) ทุกอย่างยังทำงานด้วยการ poll และช้าที่สุดประมาณ 30 วินาที บวกรอบ sweep 5 นาทีสำหรับประเภทที่อิงเวลา
+
+### 2.9.8 ตำแหน่งในโครงสร้างและ feature flag
+
+```
+src/domain/notifications.ts            NOTIFICATION_TYPES, dedupeKey, audienceOf, decideForBookingEvent,
+                                       decideForClosedDate, dueTimeAlerts(now, bookings, closedDates),
+                                       buildNotificationPayload, classifyPushResponse  (pure ไม่มี I/O)
+src/services/events.ts       [core]    DomainEvent union + registerDomainEventHook(fn) + recordBookingEvent/recordClosedDateEvent
+src/services/notifications/  [feature] index.ts (ลงทะเบียน hook 1 ครั้ง), on-domain-event.ts, sweep.ts, deliver.ts,
+                                       read.ts, subscriptions.ts, ports.ts (interface PushGateway)
+src/data/repos/notifications.ts, src/data/repos/push-subscriptions.ts, migration 2
+src/infra/web-push/gateway.ts [ใหม่]  PushGateway ด้วย @block65/webcrypto-web-push + fetch + cache VAPID header
+src/store/booking-store.ts             composition root: ถ้า flag เปิด เรียก registerNotifications(...) 1 บรรทัด, alarm(), RPC ของฟีเจอร์
+src/api/routes/notifications.ts, src/api/routes/push.ts   app.ts mount 1 บรรทัดต่อไฟล์
+src/web/features/notifications/        กระดิ่ง, รายการ, หน้าตั้งค่าอุปกรณ์, push-client.ts (subscribe/unsubscribe), copy/notifications.th.ts
+src/web/sw/sw.ts → dist/web/sw.js      service worker (build แยก)
+public/manifest.webmanifest, public/icons/*
+```
+
+- **ใช้ร่วมระหว่าง feature ผ่าน hook ของ core เท่านั้น**
+  - use case ทุกตัวบันทึก event ผ่าน `recordBookingEvent` แทนการเรียก `events.insert` ตรง ๆ ส่วน `setClosedDate` ใช้ `recordClosedDateEvent`
+  - hook ได้ `{ sql, event, before, after, actor, now }` และต้องทำงานแบบ sync เท่านั้น
+  - core ไม่รู้จักชื่อฟีเจอร์ notifications
+- **ลบฟีเจอร์ออก** = ลบโฟลเดอร์ของฟีเจอร์ + บรรทัดลงทะเบียนใน store และ app.ts + migration ที่ drop 4 ตาราง
+- **กฎ import ที่เพิ่ม** (ใน `check-layers.ts`):
+
+| layer | import ได้ | ห้าม |
+|---|---|---|
+| infra (ใหม่) | domain, `import type` จาก services/notifications/ports, `@block65/webcrypto-web-push` | data, services (ค่า runtime), store, api, web |
+| store | เพิ่ม infra | – |
+| services | ห้าม import infra (รับ `PushGateway` ที่ store ส่งเข้ามา ทำให้ test ใส่ตัวปลอมได้) | – |
+
+| Flag (var) | ค่าเริ่ม | ผล |
+|---|---|---|
+| `FEATURE_NOTIFICATIONS` | `"1"` | `"0"` = ไม่ลงทะเบียน hook, ไม่ตั้ง alarm, route ของ notifications ได้ 404, `features.notifications = false` |
+| `FEATURE_PUSH` | `"1"` | `"0"` หรือไม่มี VAPID secret = แถวใหม่เป็น `SKIPPED`, `vapid-public-key` คืน `enabled: false`, route subscriptions และ test ได้ 404 ส่วนกระดิ่งยังทำงาน |
+
+**config ที่เพิ่ม** (`BOOKING_RULES` หรือ `NOTIFICATION_RULES` ใน domain):
+- `unconfirmedSoonAlertMinutes: 120` (H24)
+- `notificationRetentionDays: 30`
+- `sweepEveryMinutes: 5`
+- `sweepWindowLocal: ['06:00', '20:30']`
+- `notifyChangedByOther: false`
+- `maxPushDevicesPerStaff: 5`
+- `pushFetchCapPerInvocation: 40`
+- `pushEndpointHosts: [...]`
+
+APPROVAL_OVERDUE ใช้ `approvalOverdueBusinessMinutes` ตัวเดิม
+
+### 2.9.9 Web Push: library, กุญแจ, service worker และเบราว์เซอร์
+
+**Library: `@block65/webcrypto-web-push` 2.0.0** (ออก 3 ก.ย. 2569, MIT, dependency เดียวคือ `uint8array-extras`) ตรึงเวอร์ชันตายตัว
+
+| ตัวเลือก | ผล |
+|---|---|
+| `web-push` 4.0.0 (6 พ.ย. 2569) | ใน workerd ที่เปิด nodejs_compat: `generateVAPIDKeys()` และ `generateRequestDetails()` ทำงานได้ แต่ `sendNotification()` ใช้ `https.request` ซึ่ง Cloudflare บอกว่าใช้ได้เฉพาะใน handler และ agent เป็น stub · ยังลากลำดับ dependency ของ Node มาด้วย (`jws`, `asn1.js`, `https-proxy-agent`) · issue เรื่องรองรับ Workers (#718) ยังเปิดอยู่ จึง**ไม่เลือก** |
+| `@pushforge/builder` 2.0.5 (23 เม.ย. 2569) | เป็น WebCrypto ใช้บน Workers ได้ แต่ spike พบว่าส่ง `Content-Encoding: aesgcm` (draft เก่า) ไม่ใช่ `aes128gcm` ของ RFC 8291 จึง**ไม่เลือก** |
+| `@block65/webcrypto-web-push` 2.0.0 | spike ใน workerd (wrangler 4.158, compat date 2026-11-11) สร้าง request ได้: `aes128gcm`, `vapid t=…, k=…`, body 4096 ไบต์ ถอดรหัสกลับได้ข้อความเดิมด้วยโค้ดถอดรหัส RFC 8291 ที่เขียนแยกเอง · export `vapidHeaders` กับ `encryptNotification` แยกกัน จึง cache JWT ได้ · **เลือกตัวนี้** |
+| เขียนเอง (RFC 8291 + 8292 ประมาณ 150 บรรทัด) | ทางสำรอง ถ้า library หยุดพัฒนา ใช้ test round-trip ชุดเดียวกันคุม |
+
+ข้อควรรู้ของ block65:
+- endpoint ต้องเป็น https (ไม่งั้น throw) test จึงใส่ `PushGateway` ปลอมหรือ fetch ปลอม แทนการตั้ง server http
+- ถ้าไม่ส่ง `ttl` จะใช้ 60 วินาที (`ttl: 0` ก็กลายเป็น 60) ให้ส่งค่าเองทุกครั้ง
+
+**กุญแจ VAPID**
+- สร้างครั้งเดียวในเครื่องด้วย `bunx web-push@4.0.0 generate-vapid-keys --json`
+  - ได้ public key base64url 87 ตัว (65 ไบต์) และ private key 43 ตัว (32 ไบต์) ตรงกับรูปที่ block65 รับ
+  - คำสั่งนี้ใช้แค่ตอนสร้างกุญแจ ไม่ได้อยู่ใน bundle
+- dev กับ production ใช้คนละคู่ ห้ามใช้ร่วมกัน
+- `VAPID_SUBJECT` = `https://ss4.zenesta.org`
+  - RFC 8292 และ Apple รับทั้ง URL และ `mailto:` แบบ URL ไม่ต้องเปิดเผยอีเมล
+  - ห้ามใช้ localhost
+- เปลี่ยนกุญแจ = subscription เดิมใช้ไม่ได้ทั้งหมด
+  - client เก็บ `vapid_key_id` ที่ใช้ตอน subscribe
+  - ถ้าไม่ตรงกับ key ปัจจุบัน ให้ unsubscribe แล้ว subscribe ใหม่ ซึ่งทำได้โดยไม่ต้องขอสิทธิ์ซ้ำถ้าเคยอนุญาตแล้ว
+
+**Service worker และ static assets**
+- source คือ `src/web/sw/sw.ts` build เป็น `dist/web/sw.js` ด้วย `bun build src/web/sw/sw.ts --outfile dist/web/sw.js` ต่อท้าย `vite build` (ชื่อไฟล์คงที่ ไม่มี hash)
+- `sw.js` import ข้อความจาก `copy/notifications.th.ts` ข้อความไทยจึงอยู่ที่เดียว
+- ลงทะเบียนเฉพาะในหน้าพนักงานหลังล็อกอิน ด้วย `navigator.serviceWorker.register('/sw.js', { scope: '/staff/' })` หน้าลูกค้าจึงไม่มี service worker
+- `/sw.js`, `/manifest.webmanifest`, `/icons/*` เป็นไฟล์จริงใน `dist/web` Workers Static Assets จึงส่งไฟล์ตรง ไม่ตกไปที่ `index.html` และไม่ผ่าน Worker เพราะ `run_worker_first = ["/api/*"]`
+  - ถ้า build ลืมไฟล์ `sw.js` ไป `/sw.js` จะได้ `index.html` แบบ 200 แล้วการลงทะเบียนจะล้ม มี E2E ตรวจ content-type ไว้แล้ว
+- header เริ่มต้นของ asset คือ `Cache-Control: public, max-age=0, must-revalidate` + ETag ซึ่งพอสำหรับ sw.js ไม่ต้องมี `_headers` ส่วน content-type ของ `.webmanifest` ให้ตรวจด้วย curl ในขั้น 10 ถ้าไม่ใช่ `application/manifest+json` ให้เพิ่ม `public/_headers`
+- sw.js **ไม่มี `fetch` handler** จึงไม่ cache และไม่แทรกคำขอ API ส่วน SPA, Playwright `route()` และ `serverNow` ยังเหมือนเดิม
+- `push`
+  - ต้อง `showNotification()` ทุกครั้ง เพราะ Safari ไม่รองรับ push ที่ไม่แสดงผล และจะถอนสิทธิ์ถ้าไม่แสดง
+  - `tag` = Topic เดียวกับ header
+  - แล้ว `postMessage` ไปยังหน้าที่เปิดอยู่
+- `notificationclick`
+  - ปิดแจ้งเตือน แล้วเปิด `/staff/bookings/:id?n={notificationId}` (หรือ `/staff/closed-dates?date=…&n=…`)
+  - ถ้ามีหน้าต่างของแอปเปิดอยู่ ให้ `focus()` แล้ว `navigate()` ถ้าไม่มี ให้ `clients.openWindow()`
+  - หน้าที่ได้ `n` จะเรียก `POST …/notifications/read {ids:[n]}`
+- `pushsubscriptionchange`: subscribe ใหม่แล้ว POST ไปที่ server (บางเบราว์เซอร์ไม่ส่ง event นี้ รอบตรวจ `vapid_key_id` ตอนเปิดแอปจะช่วยซ่อม)
+- logout: client เรียก `DELETE /api/staff/push/subscriptions` และ `subscription.unsubscribe()` ก่อน `DELETE /api/staff/session` เครื่องที่ใช้ร่วมกันจึงไม่ได้แจ้งเตือนของคนที่ออกไปแล้ว
+- manifest: `name`, `short_name`, `start_url: "/staff"`, `scope: "/"`, `display: "standalone"`, `lang: "th"`, ไอคอน 192 และ 512 ใส่ `<link rel="manifest">` เฉพาะใน staff shell (ยังไม่ได้ทดสอบว่า iOS อ่าน link ที่เพิ่มทีหลังได้หรือไม่ ถ้าไม่ได้ให้ย้ายไปใส่ใน `index.html`)
+
+**การรองรับและการขอสิทธิ์** (สถานะที่ UI ต้องแยก: `unsupported` · `needs-install` · `default` · `denied` · `subscribed` · `error`)
+
+| แพลตฟอร์ม | เงื่อนไข |
+|---|---|
+| Android Chrome, desktop Chrome/Edge/Firefox | รองรับใน browser ปกติผ่าน HTTPS (ยังไม่ได้ตรวจตารางรองรับรายเวอร์ชัน ให้ยืนยันบนเครื่องจริงในขั้น 12) |
+| macOS Safari 16+ (macOS 13+) | รองรับในหน้าเว็บปกติ |
+| iPhone/iPad | ต้อง iOS/iPadOS 16.4+ **และ**เพิ่มเว็บไปที่ Home Screen (manifest `display: standalone`) แล้วเปิดจากไอคอนนั้น แท็บ Safari ธรรมดาไม่มี `PushManager` จึงแสดง `needs-install` พร้อมวิธีติดตั้ง ไม่แสดงปุ่มขอสิทธิ์ สิทธิ์แยกตามแอปที่ติดตั้ง |
+
+- เรียก `Notification.requestPermission()` แล้ว `pushManager.subscribe({ userVisibleOnly: true, applicationServerKey })` **ภายใน handler ของการกดปุ่ม "เปิดการแจ้งเตือน"** ห้ามขอตอนโหลดหน้า (Apple และ WebKit กำหนดให้มาจาก user gesture, MDN แนะนำแบบเดียวกัน)
+- `denied`: ในทางปฏิบัติเบราว์เซอร์จะไม่ถามซ้ำ (`requestPermission()` คืน `denied` ทันที) ให้แสดงวิธีเปิดในการตั้งค่าของเบราว์เซอร์หรือระบบ แยกตามแพลตฟอร์ม และบอกว่ายังเห็นแจ้งเตือนในกระดิ่งได้
+- ปุ่ม "ส่งทดสอบ" ใช้ตรวจว่าเครื่องนี้ได้รับจริง (ช่วยหาเครือข่ายที่บล็อก push service)
+
+### 2.9.10 ความเป็นส่วนตัว
+
+- payload ถูกเข้ารหัสแบบ end-to-end (RFC 8291) push service อ่านเนื้อหาไม่ได้ แต่เห็น endpoint, IP ของ server, เวลา, ขนาด (pad เป็น 4096 เท่ากันทุกครั้ง) และ header `TTL`/`Urgency`/`Topic` ที่ไม่เข้ารหัส จึงห้ามใส่ข้อมูลลูกค้าใน `Topic`
+- payload มีเฉพาะ allowlist ใน §2.9.2 ข้อความบนหน้าจอล็อกจึงไม่มีชื่อหรือเบอร์ลูกค้า
+- `push_subscriptions` เป็นข้อมูลของพนักงาน (endpoint ระบุอุปกรณ์ได้) จึงไม่ส่งออกทาง API ยกเว้นให้เจ้าของเครื่องเอง และไม่ log endpoint เต็ม (log แค่ origin + subscriptionId)
+- ไม่มีข้อมูลใดของ notifications ออกทาง `/api/public/*` (NFR06)
+
+### 2.9.11 wrangler.jsonc และ secret
+
+```jsonc
+// ส่วนที่เพิ่ม (Lead/infra เป็นเจ้าของไฟล์)
+{
+  "vars": {
+    "FEATURE_NOTIFICATIONS": "1",
+    "FEATURE_PUSH": "1"
+  }
+  // ไม่มี "triggers": ใช้ DO Alarm ซึ่งไม่ต้องประกาศใน config และไม่ต้องเพิ่ม DO migration tag (class เดิม)
+  // ไม่ต้องเพิ่ม compatibility flag: block65 ใช้ WebCrypto + fetch
+  // assets เดิมพอ: not_found_handling = "single-page-application", run_worker_first = ["/api/*"]
+}
+```
+
+| Secret (`wrangler secret put <ชื่อ>`) | ค่า | หมายเหตุ |
+|---|---|---|
+| `VAPID_PUBLIC_KEY` | base64url 87 ตัว | ไม่ลับ แต่ตั้งคู่กับ private เพื่อเปลี่ยนพร้อมกัน |
+| `VAPID_PRIVATE_KEY` | base64url 43 ตัว | ลับ ห้ามอยู่ใน repo หรือ log |
+| `VAPID_SUBJECT` | `https://ss4.zenesta.org` | – |
+
+- `.dev.vars.example` เพิ่ม 3 ชื่อนี้เป็นค่าว่าง
+- `wrangler types` จะสร้าง type ให้ `Env`
+- ไม่มี VAPID secret = push ปิดเอง (log เตือน 1 ครั้ง) แต่ server ยังเปิดได้ ต่างจาก `SESSION_SECRET` ที่บังคับ
+
+### 2.9.12 งบของ Free plan
+
+| ทรัพยากร | Limit (Free) | ที่ใช้ |
+|---|---|---|
+| Subrequest ต่อ invocation | 50 · พร้อมกัน 6 | เพดาน 40 fetch ต่อรอบ drain, พร้อมกันไม่เกิน 6 (ร้าน 3 บัญชี × ≤ 5 เครื่อง = ≤ 15 ต่อแจ้งเตือน) |
+| CPU | Worker 10 ms ต่อคำขอ · DO ไม่ระบุชัดสำหรับ Free (R-DO2) | push ทำใน DO · spike วัดเวลาสร้าง push 1 ข้อความ (ECDH + HKDF + AES-GCM + เซ็น JWT): ประมาณ 0.2 ms บน Bun และ 0.46 ms ใน workerd ในเครื่อง (Apple Silicon, หลัง warm-up; ครั้งแรก 4.4 ms) · ยังไม่ได้วัดบน production |
+| DO requests | 100,000/วัน | alarm ประมาณ 175 + RPC ของ route ใหม่ |
+| แถวที่เขียน | 100,000/วัน | แจ้งเตือนวันละหลักสิบ + reads + `setAlarm` 175 ครั้ง |
+| แถวที่อ่าน | 5 ล้าน/วัน | นับยังไม่อ่านหยุดที่ 100 แถว (§2.9.3) |
+| Worker requests | 100,000/วัน | ไม่เพิ่มรอบ poll (ตัวเลขมากับ schedule) |
+
+### 2.9.13 แผนทดสอบ
+
+| ระดับ | กรณี |
+|---|---|
+| Unit (domain) | `dedupeKey`: input เดิมได้ key เดิม · เลื่อนเวลาได้ key UNCONFIRMED_SOON ใหม่ · ความยาว 8–120 |
+| Unit | `decideForBookingEvent`: WEB create → NEW_WEB_BOOKING · staff +31 วัน → APPROVAL_REQUESTED (OWNER_ONLY) · staff +30 วัน → ไม่มี · APPROVED เลื่อนไป +38 วัน → APPROVAL_REQUESTED · PENDING เลื่อนแล้วยัง PENDING → ไม่มี · `notifyChangedByOther` ปิด → ไม่มี BOOKING_CHANGED_BY_OTHER · เปิดแล้ว: รายการวันนี้ → แจ้ง, รายการวันอื่น → ไม่แจ้ง, คนที่แก้ไม่เห็นของตัวเอง |
+| Unit | `dueTimeAlerts`: ขอบ 120/121 นาที · ไม่รวม PENDING, CONFIRMED, CHECKED_IN, CANCELLED, รายการที่เริ่มแล้ว · APPROVAL_OVERDUE ตรงกับ `isApprovalOverdue` ทุกกรณีของ H21 |
+| Unit | `buildNotificationPayload`: ไม่มี key `customerName`/`phone`/`lineContact`/`notes`/`partySize`/`publicRef` · ไม่เกิน 512 ไบต์ · `classifyPushResponse`: 201/404/410/413/429/5xx |
+| Integration (`runInDurableObject`) | createBooking WEB → มีทั้ง booking และ notification · fault `afterClaimsWritten` และ `beforeCommit` → ไม่มีทั้งสองแถว (อยู่ใน transaction เดียวกัน) · replay ด้วย key เดิม → แจ้งเตือนแถวเดียว |
+| Integration (`runDurableObjectAlarm`) | ตั้งนาฬิกาที่ขอบเวลา แล้วรัน alarm 2 ครั้ง → APPROVAL_OVERDUE / UNCONFIRMED_SOON 1 แถว · booking ไม่เปลี่ยน (ไม่อนุมัติหรือยกเลิกเอง) · alarm ตั้งรอบถัดไปตามช่วง 06:00–20:30 |
+| Integration (PushGateway ปลอม) | 410 และ 404 → ลบ subscription · 500/timeout → `failure_count + 1` ยังเก็บไว้ · 201 → `last_success_at_utc` · gateway throw → createBooking ยังได้ 201 · เกิน 40 fetch → แถวที่เหลือยัง PENDING |
+| Integration (block65 จริง ไม่ยิงเครือข่าย) | สร้าง request แล้วถอดรหัสด้วยโค้ด RFC 8291 ใน test ต้องได้ payload เดิม · header มี `aes128gcm`, `ttl`, `urgency`, `topic` (ล็อกพฤติกรรมเมื่ออัปเกรด library) |
+| Integration (HTTP) | ทุก route ใหม่ไม่มี session → 401 · ไม่มี JSON content-type → 415 · STAFF ไม่เห็น OWNER_ONLY · read `ids` ของคนอื่นไม่มีผล · `all + upToId` · `unreadCapped` · endpoint http หรือ host นอก allowlist → `INVALID_FIELD` · ลบ endpoint ของคนอื่น → `NOT_FOUND` · test push ถี่ → `RATE_LIMITED` · retention 30 วัน |
+| E2E (Playwright) | `context.grantPermissions(['notifications'])` → ล็อกอิน OWNER และ STAFF คนละ context → ลูกค้าจองผ่านเว็บ → `page.clock.fastForward(30_000)` ให้รอบ poll ทำงาน → ตัวเลขกระดิ่ง +1 ทั้งสองคน → เปิดรายการแล้วไป `/staff/bookings/:id` ตัวเลขลดลง · staff จอง +31 วัน → เฉพาะ OWNER เห็น · `/api/__test__/sweep` + clock → UNCONFIRMED_SOON · จำลอง `Notification.permission = 'denied'` ด้วย `addInitScript` → หน้าตั้งค่าแสดงวิธีเปิดสิทธิ์และการจองไม่กระทบ · `GET /sw.js` ได้ JavaScript ไม่ใช่ HTML · axe ผ่านบนกระดิ่งและรายการ |
+| ตรวจเองบนอุปกรณ์จริง (ขั้น 12) | Android Chrome, iPhone ที่ติดตั้งบน Home Screen (iOS ≥ 16.4), desktop Chrome/Edge/Firefox/Safari: กด "ส่งทดสอบ" แล้วเห็นแจ้งเตือน → กดแล้วเปิดหน้ารายการถูก · บันทึกภาพไว้ใน `evidence/deploy/` |
+
+Playwright ตรวจไม่ได้ว่า OS แสดงแจ้งเตือนจริง และไม่ควร subscribe กับ push service จริงใน CI (Chromium จะติดต่อ FCM) E2E จึงตรวจกระดิ่ง การ poll และ static asset ส่วนการส่งถึงเครื่องตรวจด้วย integration ที่ใช้ gateway ปลอม และตรวจเองบนอุปกรณ์จริง
+
+
 ## 5. ความเสี่ยงและเรื่องที่ต้องตัดสินใจ
 
 1. **ตัดสินแล้ว: plan.md มีข้อมูลใหม่ครบ** H18–H22 อยู่ใน plan.md แล้ว (บรรทัด 41–45) README และป้าย "สมมติฐาน" ใช้ `assumptionIds` จาก config ซึ่งตรงกับ plan.md
@@ -755,3 +1185,13 @@ reopenClosedDate(staff, date, now):
    - **R-DO3** ห้าม deferred FK และห้ามปล่อยให้ข้อมูลผิด constraint หลังจบ transaction เพราะ DO จะ reset ทั้งตัว
    - ใช้ offset +7 คงที่ ซึ่งถูกเพราะไทยไม่มี DST และไม่ใช้ `Temporal` ใน domain เพราะยังไม่ได้ตรวจว่าเบราว์เซอร์เป้าหมายรองรับ
    - เบอร์และ LINE ของร้านใน config เป็นค่าตัวอย่าง (H22) ต้องเปลี่ยนก่อนใช้งานจริง
+8. **การแจ้งเตือน (§2.9, H23–H24):**
+   - **R-N1 iPhone/iPad ต้องติดตั้งก่อน** Web Push ใช้ได้เฉพาะเว็บที่เพิ่มไปที่ Home Screen บน iOS/iPadOS 16.4+ และ manifest ต้องมี `display: standalone` พนักงานที่ใช้แท็บ Safari ธรรมดาได้แค่กระดิ่ง + poll 30 วินาที หน้าตั้งค่าต้องบอกวิธีติดตั้ง
+   - **R-N2 limit ของ Free plan** subrequest 50 ต่อ invocation (พร้อมกัน 6) และ CPU ของ DO บน Free ไม่ระบุชัด (R-DO2) ตั้งเพดาน 40 fetch ต่อรอบ เวลาเข้ารหัสวัดในเครื่องได้ต่ำกว่า 1 ms ต่อ push ต้องวัดบน production ในขั้น 10 พร้อมกับ R-DO2
+   - **R-N3 เครือข่ายบล็อก push service** เครือข่ายบริษัทหรือร้านที่ปิดทางออกไป FCM / APNs (`*.push.apple.com`) / Mozilla ทำให้ push ไม่ถึงโดยไม่มี error ฝั่ง server ปุ่ม "ส่งทดสอบ" ช่วยตรวจ และกระดิ่ง + poll ยังทำงาน
+   - **R-N4 ผู้ใช้ปฏิเสธสิทธิ์** เว็บถามซ้ำเองไม่ได้ ต้องให้ผู้ใช้เปิดในการตั้งค่า แจ้งเตือนยังอยู่ในกระดิ่ง ห้ามขอสิทธิ์ตอนโหลดหน้า (ทำให้ปฏิเสธง่ายขึ้น)
+   - **R-N5 เปลี่ยนกุญแจ VAPID** subscription เดิมใช้ไม่ได้ทั้งหมด (403) client ต้อง subscribe ใหม่เมื่อ `vapid_key_id` ไม่ตรง (§2.9.9) และ `failure_count` จะล้างของเก่าออก
+   - **R-N6 library เล็ก** `@block65/webcrypto-web-push` มีผู้ดูแลน้อย ตรึงเวอร์ชันตายตัว และมี test round-trip ถอดรหัสคุมไว้ ถ้าหยุดพัฒนา ให้เขียน RFC 8291/8292 เอง
+   - **R-N7 allowlist ของ push host** รายชื่อ host ใน §2.9.5 ยังไม่ได้ยืนยันครบทุกเบราว์เซอร์ (โดยเฉพาะ Edge) ถ้าเครื่องจริง subscribe แล้วได้ `INVALID_FIELD` ให้ดู host แล้วเพิ่มใน config
+   - **R-N8 (ปิดแล้ว 15 ธ.ค.)** ใช้ `>= 120` ใน §2.4 ให้ตรงกับตัวอย่าง H7 ใน traceability
+   - **R-N9 รายการที่เลื่อนจนกลับมา PENDING** `isApprovalOverdue` นับจาก `createdAt` รายการเก่าที่ถูกเลื่อนจนเป็น PENDING จะ overdue ทันที ถ้าต้องการนับจากเวลาที่เข้า PENDING ต้องเพิ่ม `pending_since_utc` (ยังไม่ทำ)
