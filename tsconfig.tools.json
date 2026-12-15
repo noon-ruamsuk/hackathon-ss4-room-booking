@@ -1,0 +1,19 @@
+{
+  // Build/test tooling that runs on Bun/Node: config files and scripts/.
+  "compilerOptions": {
+    "target": "ES2024",
+    "lib": ["ES2024"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "types": ["node"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "skipLibCheck": true
+  },
+  "include": ["scripts", "vite.config.ts", "vitest.config.ts", "playwright.config.ts", "tests/e2e", "tests/tools"]
+}

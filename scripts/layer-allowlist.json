@@ -1,0 +1,10 @@
+{
+  "$comment": "Exceptions to the import rules in scripts/check-layers.ts. Each entry needs a reason. Stale entries fail the check, so this list only shrinks.",
+  "entries": [
+    {
+      "file": "src/api/worker.ts",
+      "import": "../store/booking-store.ts",
+      "reason": "Wrangler requires the Durable Object class to be exported from the Worker entry module; this re-export is the only value import from store."
+    }
+  ]
+}

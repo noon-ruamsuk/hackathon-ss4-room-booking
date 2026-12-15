@@ -1,0 +1,38 @@
+// Cloudflare Worker config (owner: Lead). Spec: docs/domain-contract.md §2.0, §2.1, §2.9.11.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ss4-room-booking",
+  "main": "src/api/worker.ts",
+  "compatibility_date": "2026-11-01",
+  // No compatibility_flags: the app uses WebCrypto + fetch only (nodejs_compat is not needed).
+
+  "durable_objects": {
+    "bindings": [{ "name": "BOOKING_STORE", "class_name": "BookingStore" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["BookingStore"] }],
+
+  "assets": {
+    "directory": "dist/web",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+
+  // Feature flags (§2.9.8). "0" turns a feature off. Secrets live in .dev.vars / `wrangler secret put`.
+  "vars": {
+    "FEATURE_NOTIFICATIONS": "1",
+    "FEATURE_PUSH": "1",
+    "APP_TEST_MODE": "0",
+    "SEED_DEMO_DATA": "0",
+    "SEED_DEMO_STAFF": "0"
+  },
+
+  // Secrets that must exist (typed by `wrangler types`, warned about by `wrangler dev`).
+  // Optional secrets (VAPID_*, DEMO_STAFF_PASSWORD, SEED_NOW) are typed in src/api/env.ts.
+  "secrets": { "required": ["SESSION_SECRET", "OWNER_USERNAME", "OWNER_INITIAL_PASSWORD"] },
+
+  "observability": { "enabled": true }
+
+  // Custom domain: the Lead binds it at deploy time. Keep commented until then.
+  // "routes": [{ "pattern": "ss4.zenesta.org", "custom_domain": true }]
+}
