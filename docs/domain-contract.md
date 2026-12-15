@@ -1210,6 +1210,42 @@ Playwright ตรวจไม่ได้ว่า OS แสดงแจ้ง�
    - **`isApprovalOverdue` ต้องเป็น ACTIVE + PENDING ด้วย** รายการที่อนุมัติแล้วไม่ overdue
    - **`nextSweepAt` ก่อน 06:00 ตั้งเป็น 06:00 ของวันนี้** (ข้อความ §2.9.6 เขียนว่า "วันถัดไป" ซึ่งจะข้ามรอบเช้าของวันนี้)
    - **`BOOKING_CHANGED_BY_OTHER` นับว่า "วันนี้"** เมื่อวันก่อนหรือหลังเปลี่ยนเป็นวันนี้ (เลื่อนออกจากวันนี้ก็แจ้ง)
-   - **ค้างให้ Lead ตัดสิน:** คิวโทรตามใช้ `localDate ≤ today` ตาม §2.4 แต่ traceability G10 บอกว่ารายการเมื่อวานหายจากคิวหลังเที่ยงคืน โค้ดทำตาม §2.4 (รายการเมื่อวานยังอยู่ในคิว) ถ้าต้องการแบบ G10 ให้เปลี่ยนเป็น `localDate = today` บรรทัดเดียวใน `queues.ts`
+   - **ตัดสินแล้ว (Lead, 16 ธ.ค.): คิวโทรตามเก็บรายการเมื่อวานที่ยังไม่ปิดงาน** ใช้ `localDate ≤ today` ตาม §2.4 ต่อไป G10 ปิดแล้ว รายการเมื่อวานไม่หายจากคิวหลังเที่ยงคืน (แถว G10 ใน traceability.md ต้องให้ Lead แก้ เพราะไฟล์นั้นไม่ใช่ของ software)
    - **endpoint ใหม่ `POST /api/public/bookings/lookup`** (ดู §2.6) สำหรับหน้า `/status` ของ ux-flows
    - §2.2 เขียนว่าส่วนเพิ่มจาก SA มี 7 รหัส แต่รายการจริงมี 8 (รวม `FORBIDDEN`) รวมทั้งหมด 27 รหัส
+10. **การตัดสินในขั้น phase 2 (server, software, 16 ธ.ค.)** โค้ดอยู่ใน `src/data`, `src/services`, `src/infra`, `src/store`, `src/api` test ใน `tests/integration` (รันใน workerd) และ `tests/unit/server-helpers.test.ts`
+   - **CHECK ของช่องเวลาใน DDL เปลี่ยนรูป** SQLite ของ DO ไม่รับ pattern ของ GLOB/LIKE ที่ยาวเกิน 50 ตัว (`LIKE or GLOB pattern too complex` วัดใน workerd) จึงใช้ `strftime('%Y-%m-%dT%H:%M:%SZ', col) = col AND col GLOB '*:[03]0:00Z'` แทน pattern 62 ตัวใน §2.5 ผลเท่าเดิมและกันวันที่ที่ไม่มีจริงได้ด้วย
+   - **ตารางเพิ่ม (migration 3):** `app_meta` (นาฬิกาทดสอบ, วันล้างข้อมูลล่าสุด), `audit_events` (เหตุการณ์บัญชี/login), `rate_limits` · `notifications` เพิ่มคอลัมน์ `starts_at_utc` สำหรับ TTL แบบ `UNTIL_START`
+   - **rate limit เก็บใน SQLite ของ DO** (fixed window นับจากครั้งแรก) ใช้ร่วมกันทุก isolate และไม่หายเมื่อ DO ถูก evict · login 5 ครั้ง/5 นาที ต่อ IP+username นับทุกครั้งรวมครั้งที่ถูก และล้างเมื่อ login สำเร็จ · ค้นสถานะ 10/10 นาที ต่อ IP · สร้างการจองจากเว็บ 10/10 นาที ต่อ IP · เปลี่ยนรหัสผ่าน 5/5 นาที · ส่ง push ทดสอบ 1/30 วินาที
+   - **ค่าใน cookie `rb_staff_session`:** `staffId.role.sessionVersion.exp` เซ็นด้วย HMAC (`SESSION_SECRET`) เพิ่ม role จากสเปกเพื่อให้ Worker ตอบ 403 ได้ทันที DO ยังตรวจ role, `is_active`, `session_version`, `must_change_password` จาก DB ทุกคำขอ
+   - **logout เพิ่ม `session_version`** จึงออกจากระบบทุกเครื่องของบัญชีนั้น (ง่ายและปลอดภัยกว่าเก็บตาราง session)
+   - **รหัสผ่านขั้นต่ำ 12 ตัว** บังคับใน `src/services/password-policy.ts` แต่ `SECURITY_RULES.passwordMinLength` ใน domain ยังเป็น 10 ต้องให้เจ้าของ domain แก้เป็น 12
+   - **error ที่ขอบ Worker:** 413 และ 415 ใช้ `INVALID_FIELD` + `details.reason` (`BODY_TOO_LARGE`, `CONTENT_TYPE`) · Origin ไม่ผ่านได้ 403 `FORBIDDEN{reason:'ORIGIN'}` · JSON เสียได้ 400 `INVALID_FIELD{reason:'INVALID_JSON'}` · ทุก error มี `requestId` ตรงกับ header `X-Request-Id`
+   - **Idempotency-Key บังคับเฉพาะการสร้าง** (`^[A-Za-z0-9_-]{16,64}$`) route อื่นตอบ `replayed:false` เสมอ
+   - **ไม่ทำ `GET /api/public/bookings/:publicRef`** เพราะรหัสอย่างเดียวไม่พอ (AC-02) ใช้ `POST /api/public/bookings/lookup` เท่านั้น
+   - **feature flag:** API ปิด route แจ้งเตือนเมื่อ `FEATURE_NOTIFICATIONS≠1` และปิด route push เมื่อ `FEATURE_PUSH≠1` DO ตอบ `NOT_FOUND` ถ้าไม่มีกุญแจ VAPID (ไม่มี gateway)
+   - **audit (IR-01):** บัญชีและ login ลง `audit_events` · การจองและวันปิดใช้ `booking_events` / `closed_date_events` เดิม · `GET /api/staff/audit` (OWNER) รวมทั้งสามตาราง เรียงใหม่ไปเก่า
+
+## 6. Security baseline: ข้อกำหนด → โค้ด → test
+
+| ID | ทำอย่างไร | โค้ด | test ที่พิสูจน์ |
+|---|---|---|---|
+| AC-01 | ทุก `/api/staff/*` ต้องมี session ยกเว้น `POST /api/staff/session` | `src/api/auth.ts` `requireSession` | `security.test.ts` "AC-01: deny by default" |
+| AC-02 | lookup ต้องมีรหัส + เบอร์ 4 ตัวท้าย ผิดแบบไหนก็ได้ 404 เดียวกัน · ชื่อถูกปิดเป็น `ส*** ใ***` · ไม่มี GET ด้วยรหัสอย่างเดียว | `src/services/queries.ts` `lookupBooking`, `src/api/projections.ts` | `public.test.ts` "status lookup (AC-02)" |
+| AC-03 | route ของ OWNER ตอบ 403 ให้ STAFF (Worker ตรวจ + DO ตรวจซ้ำ) | `requireOwner`, `resolveSession({ownerOnly})` | `security.test.ts` "AC-03", `staff-bookings.test.ts` approval |
+| AC-04 | allowlist ของ key ต่อ route รวม key ซ้อน · key แปลกได้ `INVALID_FIELD` + `unknownFields` · client ตั้ง approval/status/source=WEB ไม่ได้ | `src/api/body.ts` `ALLOW` | `security.test.ts` "AC-04", `public.test.ts` AC-04 |
+| AC-06 / ID-07 | ปิดบัญชีหรือ logout เพิ่ม `session_version` cookie เดิมใช้ไม่ได้ทันที | `src/services/accounts.ts` | `security.test.ts` ID-07, AC-06 |
+| ID-04 | 12–128 ตัว, blocklist, ห้ามมี username, ห้ามซ้ำของเดิม · รหัสเหตุผลอยู่ใน `PasswordRejectReason` | `src/services/password-policy.ts` | `server-helpers.test.ts`, `security.test.ts` policy |
+| ID-06 | cookie HttpOnly, Secure (ยกเว้น localhost), SameSite=Strict, Path=/, Max-Age 12 ชม. + Expires · ออกใหม่ตอน login และเปลี่ยนรหัสผ่าน | `src/api/auth.ts` | `security.test.ts` ID-06, `modes.test.ts` local dev |
+| BE-01 / AB-04 | body ≤ 16 KB (413) · mutation ต้องเป็น JSON (415) · rate limit ต่อ IP ใน DO | `src/api/security.ts`, `src/services/rate-limit.ts` | `security.test.ts` BE-01, `public.test.ts` AB-04 |
+| FE-06 | mutation ต้องมี Origin ตรงกับตัวเอง (localhost อนุญาตเมื่อ Worker อยู่บน localhost) หรือ `Sec-Fetch-Site` same-origin/none · ไม่มีทั้งสอง header = client ที่ไม่ใช่เบราว์เซอร์ | `originGuard` | `security.test.ts` FE-06, `modes.test.ts` |
+| BE-13 | onError/notFound คืน envelope + `requestId` ไม่มี stack · DO ล่มได้ 503 retryable | `src/api/app.ts`, `src/api/rpc.ts`, `error-mapping.ts` | `security.test.ts` BE-13, `modes.test.ts` |
+| OP-04 | `/api/__test__/*` มีเฉพาะ `APP_TEST_MODE=1` DO ปฏิเสธซ้ำอีกชั้น | `src/api/routes/test-only.ts`, `requireTestMode` | `modes.test.ts` OP-04 |
+| Headers | CSP, nosniff, Referrer-Policy, Permissions-Policy, X-Frame-Options, HSTS (ไม่ใช่ localhost), `Cache-Control: no-store` ทุก `/api/*` | `securityHeaders` | `security.test.ts` headers |
+| IR-01 | login สำเร็จ/ล้มเหลว/ติด limit, logout, เปลี่ยน/รีเซ็ตรหัส, สร้าง/ปิดบัญชี, วันปิด, ทุก action ของการจอง | `audit_events` + event tables | `security.test.ts` IR-01 |
+| IR-02 | log เป็น JSON บรรทัดเดียว ปิดรหัสผ่าน cookie session push key · เบอร์เหลือ 2 ตัวท้าย · endpoint เหลือ origin | `src/services/log.ts` `redact` | `server-helpers.test.ts` redaction |
+| BE-04 | push ส่งเฉพาะ host ใน allowlist ตรวจตอน subscribe และตอนส่ง | `validatePushSubscription`, `src/infra/web-push/gateway.ts` | `notifications.test.ts` AT-N10 |
+| Seed | owner จาก secret ครั้งแรกเท่านั้น (ต้องเปลี่ยนรหัสตอน login แรก) · ข้อมูลตัวอย่างเฉพาะ `APP_TEST_MODE=1` หรือ `SEED_DEMO_DATA=1` | `ensureOwner`, `seedDemoData` | `security.test.ts` must-change gate |
+
+static assets ไม่ผ่าน Worker (`run_worker_first` เฉพาะ `/api/*`) จึงต้องใส่ header ชุดเดียวกันใน `public/_headers` (Lead เป็นเจ้าของไฟล์)
+
