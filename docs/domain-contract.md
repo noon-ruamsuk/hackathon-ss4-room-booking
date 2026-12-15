@@ -128,7 +128,7 @@ export const CLIENT_ONLY_CODES = ['OUTCOME_UNKNOWN'] as const;  // server ไม
 | `NOT_FOUND` | ไม่พบ booking หรือวันปิดที่จะลบ | – |
 | `UNAUTHENTICATED` | ไม่มี session, session หมดอายุ หรือชื่อผู้ใช้/รหัสผ่านผิด | ต้องพาไปหน้า login |
 | `FORBIDDEN` | พนักงานเรียกงานที่เฉพาะเจ้าของทำได้ (อนุมัติ, วันปิด, จัดการบัญชี) | ใช้คำว่า "เฉพาะเจ้าของร้าน" |
-| `RATE_LIMITED` | ใส่ PIN ผิดเกิน 5 ครั้งใน 5 นาที | – |
+| `RATE_LIMITED` | ล็อกอินผิดเกิน 5 ครั้งใน 5 นาที (ต่อ IP + username) | – |
 | `IDEMPOTENCY_KEY_REUSED` | ใช้ `Idempotency-Key` เดิมกับข้อมูลชุดใหม่ (IT02) | เป็นบั๊กของ client UI แสดงข้อความแบบเดียวกับ `SERVER_ERROR` ได้ |
 
 **รหัสเดิมที่ SA เคยเสนอ → ชื่อใหม่** (ใช้แค่เทียบกับร่างก่อนหน้า ไม่มีในโค้ด)
@@ -570,7 +570,7 @@ CREATE TABLE closed_date_events (           -- ประวัติการต
 | `GET /api/staff/session` / `DELETE` | – | `{ serverNow, user }` / `204` |
 | `POST /api/staff/me/password` | `{ currentPassword, newPassword }` | `204` · รหัสใหม่ยาว ≥ 10 ตัว · `session_version + 1` แล้วออก cookie ใหม่ |
 | `GET /api/staff/users` (OWNER) | – | `{ serverNow, users:[{staffId, username, displayName, role, isActive}] }` |
-| `POST /api/staff/users` (OWNER) | `{ username, displayName, temporaryPassword }` | `201` · role เป็น STAFF เสมอ · `must_change_password = 1` |
+| `POST /api/staff/users` (OWNER) | `{ username, displayName, temporaryPassword }` | `201` · role เป็น STAFF เสมอ · `must_change_password = 1` · username ซ้ำได้ `INVALID_FIELD` + `fieldErrors.username` และ `details.reason: 'TAKEN'` (UI: "ชื่อผู้ใช้นี้มีอยู่แล้ว") |
 | `PATCH /api/staff/users/:id` (OWNER) | `{ displayName?, isActive?, temporaryPassword? }` | `200` · ปิดบัญชีตัวเองไม่ได้ (`INVALID_STATE`) |
 
 - เก็บรหัสด้วย WebCrypto PBKDF2-SHA256 600,000 รอบ salt สุ่ม 16 ไบต์ ทำใน DO (ไม่ทำใน Worker เพราะ CPU 10 ms) เทียบผลด้วยการเปรียบเทียบแบบเวลาคงที่ ถ้าไม่พบ username ให้คำนวณกับ hash หลอกด้วย เพื่อให้เวลาตอบเท่ากัน
