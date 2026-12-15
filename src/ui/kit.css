@@ -411,7 +411,7 @@
 
 /* ---------- Mock-mode flag (dev only) ---------- */
 .ui-dev-flag {
-  position: fixed; left: var(--space-2); bottom: var(--space-2); z-index: var(--z-toast);
+  display: block; margin: 0; text-align: center; border-radius: 0; border-width: 0 0 2px;
   background: var(--color-feedback-warning-bg); color: var(--color-feedback-warning-fg);
   border: 2px dashed var(--color-feedback-warning-border); border-radius: var(--radius-control);
   padding: var(--space-1) var(--space-2); font-size: var(--font-size-sm); font-weight: var(--font-weight-bold);

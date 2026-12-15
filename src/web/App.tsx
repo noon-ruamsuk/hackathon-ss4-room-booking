@@ -57,8 +57,8 @@ export function App() {
   return (
     <SessionProvider>
       <ToastProvider>
+        {isMockMode() ? <p className="ui-dev-flag" data-testid="mock-flag">โหมดจำลอง API (dev เท่านั้น) · ข้อมูลไม่ใช่ของจริง</p> : null}
         {route.area === 'staff' ? <StaffShell route={route}>{page}</StaffShell> : <CustomerShell>{page}</CustomerShell>}
-        {isMockMode() ? <p className="ui-dev-flag" data-testid="mock-flag">โหมดจำลอง API (dev เท่านั้น)</p> : null}
       </ToastProvider>
     </SessionProvider>
   );

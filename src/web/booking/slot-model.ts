@@ -184,3 +184,38 @@ export function adjustDuration(chips: readonly DurationChip[], wanted: number | 
   const pick = (shorter.length ? shorter : ok).reduce((a, b) => (b.minutes > a.minutes ? b : a));
   return pick.minutes;
 }
+
+export interface AltSlot { roomId: string; roomName: string; start: LocalTime; end: LocalTime }
+
+/**
+ * Up to 3 alternatives after a lost race (AT09): the same room at the nearest start times that still fit the
+ * same duration, then other rooms at the same time.
+ */
+export function alternativeSlots(schedule: ScheduleSnapshot, serverNow: string, sel: { roomId: string; start: LocalTime; end: LocalTime }, channel: Channel): AltSlot[] {
+  const dur = minuteOfDayOf(sel.end) - minuteOfDayOf(sel.start);
+  const fits = (roomId: string, start: LocalTime): LocalTime | null => {
+    const end = formatMinuteOfDay(minuteOfDayOf(start) + dur);
+    const ok = getEndOptions(schedule, roomId, schedule.date, start, serverNow, channel).some((e) => e.end === end && e.available);
+    return ok ? end : null;
+  };
+  const out: AltSlot[] = [];
+  const room = schedule.rooms.find((r) => r.roomId === sel.roomId);
+  if (room) {
+    const starts = getStartOptions(schedule, room.roomId, schedule.date, serverNow, channel)
+      .filter((o) => o.available && o.start !== sel.start)
+      .sort((a, b) => Math.abs(minuteOfDayOf(a.start) - minuteOfDayOf(sel.start)) - Math.abs(minuteOfDayOf(b.start) - minuteOfDayOf(sel.start)));
+    for (const o of starts) {
+      const end = fits(room.roomId, o.start);
+      if (end) out.push({ roomId: room.roomId, roomName: room.displayName, start: o.start, end });
+      if (out.length >= 2) break;
+    }
+  }
+  for (const r of schedule.rooms) {
+    if (out.length >= 3) break;
+    if (r.roomId === sel.roomId) continue;
+    const okStart = getStartOptions(schedule, r.roomId, schedule.date, serverNow, channel).some((o) => o.start === sel.start && o.available);
+    const end = okStart ? fits(r.roomId, sel.start) : null;
+    if (end) out.push({ roomId: r.roomId, roomName: r.displayName, start: sel.start, end });
+  }
+  return out.slice(0, 3);
+}

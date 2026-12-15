@@ -26,6 +26,10 @@ export function CustomerShell({ children }: { children: ReactNode }) {
             <span className="ui-brand__icon"><Icon name="calendar" size={28} /></span>
             {COPY.appName}
           </Link>
+          <nav aria-label="เมนูลูกค้า" className="ui-nav">
+            <Link to="/book" className="ui-nav__link" data-testid="nav-book">จองห้อง</Link>
+            <Link to="/status" className="ui-nav__link" data-testid="nav-status">ตรวจสถานะ</Link>
+          </nav>
           <ShopLine />
         </div>
       </header>

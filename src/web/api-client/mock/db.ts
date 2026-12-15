@@ -50,7 +50,7 @@ export interface MockClosedDate {
   createdAt: number;
 }
 export interface MockDb {
-  v: 3;
+  v: 4;
   seq: number;
   bookings: Booking[];
   events: MockEvent[];
@@ -95,7 +95,7 @@ function seed(): MockDb {
   const open1 = nextOpenDay(addDays(open0, 1));
   const far = nextOpenDay(addDays(today, 40));
   const db: MockDb = {
-    v: 3, seq: 100, bookings: [], events: [], closedDates: [], sessionStaffId: null, notifications: [], devices: [], idempotency: {},
+    v: 4, seq: 100, bookings: [], events: [], closedDates: [], sessionStaffId: null, notifications: [], devices: [], idempotency: {},
     staff: [
       { staffId: 'owner', username: 'owner', displayName: 'คุณนูญ (เจ้าของ)', role: 'OWNER', password: 'owner-password', isActive: true, mustChangePassword: false },
       { staffId: 's1', username: 'staff', displayName: 'คุณแพร', role: 'STAFF', password: 'staff-password', isActive: true, mustChangePassword: false },
@@ -122,9 +122,10 @@ function seed(): MockDb {
   };
   // Today (or the next open day): a spread of states so every badge shows up.
   const hourNow = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', hour: '2-digit', hour12: false }).format(t));
-  const isToday = open0 === today && hourNow < 19;
-  const h = (offset: number) => `${String(Math.min(Math.max(isToday ? hourNow + offset : 9 + offset + 1, 8), 18)).padStart(2, '0')}:00`;
-  const h30 = (offset: number) => `${String(Math.min(Math.max(isToday ? hourNow + offset : 9 + offset + 1, 8), 18)).padStart(2, '0')}:30`;
+  // Live 'today' only when there is room around the current hour; otherwise a fixed 10:00-based spread.
+  const isToday = open0 === today && hourNow >= 10 && hourNow <= 15;
+  const h = (offset: number) => `${String((isToday ? hourNow : 11) + offset).padStart(2, '0')}:00`;
+  const h30 = (offset: number) => `${String((isToday ? hourNow : 11) + offset).padStart(2, '0')}:30`;
   add('A', open0, h(-1), h(1), 'คุณสมชาย ใจดี', { partySize: 3, status: { confirmation: 'UNCONFIRMED' } });
   add('B', open0, h(0), h(2), 'บริษัทเทคโนโลยีสารสนเทศและการสื่อสารแห่งประเทศไทยจำกัดมหาชนสำนักงานใหญ่', { partySize: 8, lineContact: 'tech.th', notes: 'ขอปลั๊กพ่วง 3 ตัวและไวท์บอร์ด', source: 'STAFF_LINE', createdBy: 's1', status: { confirmation: 'CONFIRMED' } });
   add('C', open0, h30(-2), h30(-1), 'คุณกานต์', { partySize: 5, source: 'STAFF_PHONE', createdBy: 'owner', status: { confirmation: 'CONFIRMED', arrival: 'CHECKED_IN' } });
@@ -163,7 +164,7 @@ export function db(): MockDb {
     const raw = window.sessionStorage.getItem(KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as MockDb;
-      if (parsed.v === 3) {
+      if (parsed.v === 4) {
         cache = parsed;
         return parsed;
       }
