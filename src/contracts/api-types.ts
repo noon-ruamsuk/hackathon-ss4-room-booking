@@ -8,6 +8,8 @@
 // - Times sent TO the API are local Asia/Bangkok: `date` 'YYYY-MM-DD', `start`/`end` 'HH:MM'.
 //   Times sent FROM the API carry both: UTC instants (`startsAt`, IsoInstant) and local `date`/`start`/`end`.
 // - Mutating routes need `Content-Type: application/json` (else 415). `/api/staff/*` responses are no-store.
+//   POST/PUT/PATCH always; DELETE only when it carries a body. Bodies over 16 KB -> 413.
+// - Every state-changing request must come from this site (Origin / Sec-Fetch-Site check, FE-06), else 403.
 // - Create routes require an `Idempotency-Key` header (UUID). After a timeout the client sets
 //   OUTCOME_UNKNOWN and may resend with the SAME key up to 2 times; the server replays the first result
 //   with `replayed: true`. A key reused with a different body -> 409 IDEMPOTENCY_KEY_REUSED.
@@ -20,6 +22,7 @@
 //   409 SLOT_CONFLICT, STALE_VERSION, INVALID_STATE, IDEMPOTENCY_KEY_REUSED
 //   401 UNAUTHENTICATED · 403 FORBIDDEN · 404 NOT_FOUND · 429 RATE_LIMITED
 //   503 SERVER_ERROR with details.retryable = true (Durable Object unreachable; retry with the same key) · 500 SERVER_ERROR otherwise
+//   413 INVALID_FIELD { reason: 'BODY_TOO_LARGE', maxBytes } · 415 INVALID_FIELD { reason: 'CONTENT_TYPE' }
 //   OUTCOME_UNKNOWN is client-only and never sent by the server.
 
 import type {
@@ -56,6 +59,13 @@ export interface WithServerNow {
  *                          { reason: 'TAKEN' } for a duplicate username
  *   RATE_LIMITED           { retryAfterSeconds: number }
  *   SERVER_ERROR           { retryable: boolean }
+ *   FORBIDDEN              { reason: 'PASSWORD_CHANGE_REQUIRED' } (must_change_password; only /me/password and session work)
+ *                          { reason: 'ORIGIN' } (cross-site request blocked, FE-06) · no details = owner-only action
+ *   UNAUTHENTICATED        { reason: 'WRONG_CURRENT_PASSWORD' } on POST /api/staff/me/password (stay on the form)
+ *   INVALID_FIELD          { reason: PasswordRejectReason, minLength } for newPassword / temporaryPassword
+ *                          { reason: 'IDEMPOTENCY_KEY_REQUIRED' } when a create route has no valid Idempotency-Key
+ *                          { field: 'reason' | 'limit' | 'cursor' | 'before' } for inputs without a FieldName
+ *   REQUIRED_FIELD         { field: 'reason' } for the closed-date reason
  */
 export interface ApiError {
   code: ReasonCode;
@@ -64,7 +74,16 @@ export interface ApiError {
 }
 export interface ApiErrorBody extends WithServerNow {
   error: ApiError;
+  /** Same value as the X-Request-Id response header; quote it when reporting a problem (BE-13). */
+  requestId?: string;
 }
+
+/**
+ * Why a new password was refused (ID-04), in error.details.reason with INVALID_FIELD.
+ * TOO_SHORT: under minLength (12) · TOO_LONG: over 128 · TOO_COMMON: on the blocklist or one repeated character ·
+ * CONTAINS_USERNAME · SAME_AS_CURRENT (password change only).
+ */
+export type PasswordRejectReason = 'TOO_SHORT' | 'TOO_LONG' | 'TOO_COMMON' | 'CONTAINS_USERNAME' | 'SAME_AS_CURRENT';
 
 export interface ConflictDetails {
   conflictingSlots: LocalTime[];
@@ -164,7 +183,7 @@ export interface CreatePublicBookingResponse extends WithServerNow {
   replayed: boolean;
 }
 
-/** GET /api/public/bookings/:publicRef (optional route) -> 200 */
+/** GET /api/public/bookings/:publicRef: NOT implemented (AC-02 requires ref + phoneLast4; use lookup). Kept for compatibility. */
 export interface PublicBookingResponse extends WithServerNow {
   booking: PublicBookingView;
 }
@@ -212,7 +231,12 @@ export interface SessionResponse extends WithServerNow {
   features: FeatureFlags;
 }
 
-/** POST /api/staff/me/password -> 204 (new cookie). newPassword length >= 10. Wrong current -> 401. */
+/**
+ * POST /api/staff/me/password -> 204 (new cookie; other sessions of this account end).
+ * newPassword: 12–128 chars, not common, not containing the username (ID-04) -> else 400 INVALID_FIELD
+ * + fieldErrors.newPassword + details.reason (PasswordRejectReason). Wrong current -> 401 with
+ * details.reason 'WRONG_CURRENT_PASSWORD'. > 5 tries / 5 min -> 429.
+ */
 export interface ChangePasswordRequest {
   currentPassword: string;
   newPassword: string;
@@ -229,7 +253,10 @@ export interface StaffUserView {
 export interface ListUsersResponse extends WithServerNow {
   users: StaffUserView[];
 }
-/** POST /api/staff/users (OWNER) -> 201. Role is always STAFF. Taken username -> 400 INVALID_FIELD + fieldErrors.username + details.reason 'TAKEN'. */
+/**
+ * POST /api/staff/users (OWNER) -> 201. Role is always STAFF. Taken username -> 400 INVALID_FIELD + fieldErrors.username
+ * + details.reason 'TAKEN'. temporaryPassword follows the same policy as newPassword.
+ */
 export interface CreateUserRequest {
   username: string;
   displayName: string;
@@ -238,7 +265,10 @@ export interface CreateUserRequest {
 export interface UserResponse extends WithServerNow {
   user: StaffUserView;
 }
-/** PATCH /api/staff/users/:id (OWNER) -> 200 UserResponse. Deactivating yourself -> 409 INVALID_STATE. */
+/**
+ * PATCH /api/staff/users/:id (OWNER) -> 200 UserResponse. Deactivating yourself (or the owner) -> 409 INVALID_STATE.
+ * Deactivating or setting a temporaryPassword ends that account's sessions; a reset also sets mustChangePassword.
+ */
 export interface UpdateUserRequest {
   displayName?: string;
   isActive?: boolean;
@@ -480,16 +510,55 @@ export interface CreatePushSubscriptionResponse extends WithServerNow {
 export interface DeletePushSubscriptionRequest {
   endpoint: string;
 }
+/**
+ * Payload of the push sent by POST /api/staff/push/test (the service worker shows a fixed "test" text).
+ * Real notifications use NotificationPayload; tell them apart by `type`.
+ */
+export interface PushTestPayload {
+  v: 1;
+  type: 'TEST';
+  notificationId: 0;
+  bookingId: null;
+}
+
 /** POST /api/staff/push/test {} -> 200. More than once per 30 s -> 429 RATE_LIMITED. */
 export interface PushTestResponse extends WithServerNow {
   results: { subscriptionId: number; uaLabel: string | null; outcome: PushOutcome; status: number | null }[];
 }
 
 // ---------------------------------------------------------------------------------------------
+// Audit log (OWNER, IR-01): account/auth events + booking events + closed-date events, newest first.
+// ---------------------------------------------------------------------------------------------
+
+export interface AuditEventView {
+  source: 'ACCOUNT' | 'BOOKING' | 'CLOSED_DATE';
+  id: number; // id within its source table
+  at: IsoInstant;
+  /** ACCOUNT: LOGIN_SUCCEEDED, LOGIN_FAILED, LOGIN_RATE_LIMITED, LOGOUT, PASSWORD_CHANGED, ACCOUNT_CREATED,
+   *  ACCOUNT_UPDATED, ACCOUNT_DEACTIVATED, ACCOUNT_REACTIVATED, PASSWORD_RESET · BOOKING: EventAction · CLOSED_DATE: CLOSED, REOPENED */
+  action: string;
+  actorStaffId: string | null;
+  actorType: 'CUSTOMER_WEB' | 'STAFF' | 'SYSTEM_SEED' | null;
+  target: string | null; // staffId (ACCOUNT), bookingId (BOOKING) or date (CLOSED_DATE)
+  username: string | null; // ACCOUNT only; never a password
+  ip: string | null; // ACCOUNT only
+  details: Record<string, unknown> | null;
+}
+
+/** GET /api/staff/audit?before=<IsoInstant>&limit=1..200 (default 50) (OWNER) -> 200 */
+export interface ListAuditResponse extends WithServerNow {
+  items: AuditEventView[];
+  nextBefore: IsoInstant | null; // pass as ?before= for the next page
+}
+
+// ---------------------------------------------------------------------------------------------
 // Test mode only (APP_TEST_MODE = 1). Not registered in production.
 // ---------------------------------------------------------------------------------------------
 
-/** POST /api/__test__/reset -> 200 { serverNow } */
+/**
+ * POST /api/__test__/reset -> 200 { serverNow }. Wipes all data, pins the clock to `now`, re-creates the owner from
+ * secrets with mustChangePassword = false. scenario 'demo' also seeds the §2.5 demo bookings and demo staff.
+ */
 export interface TestResetRequest {
   now: IsoInstant;
   scenario?: string;
