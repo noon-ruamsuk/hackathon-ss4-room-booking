@@ -32,7 +32,8 @@ export default function BookPage() {
       <>
         <PageTitle>จองห้องประชุม</PageTitle>
         <LoadErrorPanel title="โหลดข้อมูลร้านไม่สำเร็จ" onRetry={() => void meta.reload()} retrying={meta.refreshing}>
-          {reasonText(meta.error.error.code, {}, 'customer')}
+          {/* A load failure: never the "booking not saved" copy of a failed submit. */}
+          {meta.error.network ? 'ตรวจการเชื่อมต่ออินเทอร์เน็ตแล้วลองใหม่' : 'ระบบขัดข้องชั่วคราว กรุณาลองใหม่อีกครั้ง'}
         </LoadErrorPanel>
       </>
     );

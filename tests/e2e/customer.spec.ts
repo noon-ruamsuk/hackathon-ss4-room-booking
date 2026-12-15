@@ -248,6 +248,18 @@ test.describe('customer booking', () => {
     expect(booked).toEqual(['B10:00', 'B10:30', 'B11:00', 'B11:30', 'B12:00']);
   });
 
+  test('a failed page load says so (not "booking not saved") and the retry button recovers', async ({ page }) => {
+    let fail = true;
+    await page.route('**/api/public/meta', (route) => (fail ? route.abort('internetdisconnected') : route.continue()));
+    await page.goto('/book');
+    const panel = page.getByRole('alert').filter({ hasText: 'โหลดข้อมูลร้านไม่สำเร็จ' });
+    await expect(panel).toContainText('ตรวจการเชื่อมต่ออินเทอร์เน็ต');
+    await expect(panel).not.toContainText('บันทึกการจอง');
+    fail = false;
+    await panel.getByRole('button', { name: 'ลองใหม่' }).click();
+    await expect(page.getByTestId('room-option-A')).toBeAttached();
+  });
+
   test('SLOT_CONFLICT: two customers race for the same slot; the loser keeps the form and sees alternatives', async ({ browser, page }) => {
     const url = '/book/details?room=D&date=2026-12-16&start=13:00&end=14:00';
     const other = await browser.newContext({ locale: 'th-TH', timezoneId: 'Asia/Bangkok' });
