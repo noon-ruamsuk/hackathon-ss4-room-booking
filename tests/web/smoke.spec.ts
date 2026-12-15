@@ -39,6 +39,8 @@ test('/staff/login renders the login form', async ({ page }, info) => {
   await expect(page.getByLabel(/ชื่อผู้ใช้/)).toBeVisible();
   await expect(page.getByLabel(/รหัสผ่าน/)).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/staff-login-${info.project.name}.png`, fullPage: true });
+  const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+  expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html.slice(0, 160)).join(' | ')}`)).toEqual([]);
 });
 
 test('customer books a room, sees the result and finds it on /status', async ({ page }, info) => {
@@ -71,4 +73,30 @@ test('customer books a room, sees the result and finds it on /status', async ({ 
   await page.getByTestId('field-last4').fill('0000');
   await page.getByTestId('lookup-submit').click();
   await expect(page.getByTestId('lookup-message')).toContainText('ไม่พบการจอง');
+});
+
+test('staff signs in, opens a booking and the notification panel', async ({ page }, info) => {
+  await page.goto('/staff');
+  await expect(page).toHaveURL(/\/staff\/login\?next=/);
+  await page.getByTestId('login-username').fill('owner');
+  await page.getByTestId('login-password').fill('owner-password');
+  await page.getByTestId('login-submit').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'ตารางห้อง' })).toBeVisible();
+  await page.screenshot({ path: `${SHOTS}/staff-board-${info.project.name}.png`, fullPage: true });
+  const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+  expect(axe.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html.slice(0, 160)).join(' | ')}`)).toEqual([]);
+
+  const wide = (page.viewportSize()?.width ?? 0) >= 1024;
+  await page.locator(wide ? '[data-testid^="board-block-"]' : '[data-testid^="open-booking-"]').first().click();
+  await expect(page).toHaveURL(/\/staff\/bookings\/\d+/);
+  await expect(page.getByTestId('detail-actions')).toBeVisible();
+  // Focus is never lost to <body> after opening the detail (drawer or page).
+  await expect.poll(() => page.evaluate(() => document.activeElement !== document.body)).toBe(true);
+  await page.screenshot({ path: `${SHOTS}/staff-detail-${info.project.name}.png` });
+
+  await page.goto('/staff');
+  await page.getByTestId('bell-button').click();
+  await expect(page.getByTestId('notif-panel')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('bell-button')).toBeFocused();
 });
