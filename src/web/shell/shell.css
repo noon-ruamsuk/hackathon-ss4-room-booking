@@ -1,0 +1,7 @@
+/* Shell layout only (positions and sizes). Look comes from the kit. */
+.staff-header__right { margin-left: auto; }
+.staff-account { position: relative; }
+.staff-account__btn { max-width: 100%; }
+.staff-account__name { max-inline-size: 20ch; }
+.staff-account__body { padding: var(--space-4); }
+@media (min-width: 600px) { .staff-account__menu { width: 280px; } }

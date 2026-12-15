@@ -1,0 +1,19 @@
+/* Staff board page layout only (look comes from the kit and ui/staff-board.css). */
+.sb-page { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; padding-bottom: calc(var(--size-fab) + var(--space-6)); }
+@media (min-width: 1024px) { .sb-page { padding-bottom: 0; } }
+.sb-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.sb-datebar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.sb-datebar__label { min-inline-size: 9rem; }
+.sb-datebar__input { width: auto; min-width: 10.5rem; }
+.sb-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.sb-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: 0; list-style: none; }
+.sb-layout { display: grid; gap: var(--space-5); min-width: 0; }
+.sb-layout > * { min-width: 0; }
+@media (min-width: 1200px) { .sb-layout { grid-template-columns: minmax(0, 1fr) 360px; align-items: start; } }
+.sb-grid-scroll { overflow-x: auto; max-width: 100%; padding-bottom: var(--space-2); }
+.sb-group-title { font-size: var(--font-size-md); }
+.sb-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.sb-queue-cols { display: grid; gap: var(--space-5); }
+@media (min-width: 840px) { .sb-queue-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
+.sb-add-desktop { display: none; }
+@media (min-width: 1024px) { .sb-add-desktop { display: inline-flex; } .sb-fab { display: none; } }

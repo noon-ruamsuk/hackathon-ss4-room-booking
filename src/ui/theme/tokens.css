@@ -1,0 +1,226 @@
+/*
+ * Design tokens (docs/ux-guidelines.md §1, §2, §4, §6, §12; docs/ux-flows.md §2.6).
+ * The ONLY place in the app with raw colour values. Names are semantic; one block per theme.
+ * Screens and TSX reference var(--…) only.
+ */
+:root {
+  /* ---- surfaces and text ---- */
+  --color-bg-page: #F5F6F8;
+  --color-bg-surface: #FFFFFF;
+  --color-bg-surface-raised: #FFFFFF;
+  --color-bg-subtle: #EEF0F3;
+  --color-bg-board: #FAFBFC;
+  --color-bg-inverse: #17191C;
+  --color-bg-info-soft: #EEF3FF;
+  --color-bg-unread: #EFF6FF;
+  --color-text-primary: #17191C;
+  --color-text-secondary: #4B5563;
+  --color-text-disabled: #5B6470;
+  --color-text-inverse: #FFFFFF;
+  --color-text-link: #1D4ED8;
+  --color-text-link-hover: #1E3A8A;
+  --color-border-decorative: #E2E5EA;
+  --color-border-default: #E2E5EA;
+  --color-border-control: #6B7280;
+  --color-border-strong: #17191C;
+  --color-focus-ring: #1D4ED8;
+  --color-focus-ring-inverse: #FFFFFF;
+  --color-focus-ring-offset: #FFFFFF;
+  --color-skeleton: #E3E7ED;
+  --color-scrim: rgb(23 25 28 / 0.48);
+
+  /* ---- actions ---- */
+  --color-action-primary-bg: #1D4ED8;
+  --color-action-primary-bg-hover: #1E40AF;
+  --color-action-primary-bg-pressed: #1E3A8A;
+  --color-action-primary-fg: #FFFFFF;
+  --color-action-secondary-bg: #FFFFFF;
+  --color-action-secondary-bg-hover: #F5F6F8;
+  --color-action-secondary-bg-pressed: #EEF0F3;
+  --color-action-secondary-fg: #17191C;
+  --color-action-secondary-border: #6B7280;
+  --color-action-danger-bg: #B42318;
+  --color-action-danger-bg-hover: #912018;
+  --color-action-danger-bg-pressed: #7A1A14;
+  --color-action-danger-fg: #9F1C1C;
+  --color-action-danger-fg-on: #FFFFFF;
+  --color-action-disabled-bg: #EEF0F3;
+  --color-action-disabled-fg: #5B6470;
+  --color-action-selected-bg: #17191C;
+  --color-action-selected-fg: #FFFFFF;
+
+  /* ---- slots (customer picker, availability board) ---- */
+  --color-slot-free-bg: #FFFFFF;
+  --color-slot-free-fg: #14532D;
+  --color-slot-free-border: #166534;
+  --color-slot-selected-bg: #1D4ED8;
+  --color-slot-selected-fg: #FFFFFF;
+  --color-slot-selected-border: #1E3A8A;
+  --color-slot-booked-bg: #E5E7EB;
+  --color-slot-booked-fg: #374151;
+  --color-slot-booked-border: #6B7280;
+  --color-slot-unavailable-bg: #E5E7EB;
+  --color-slot-unavailable-fg: #374151;
+  --color-slot-unavailable-border: #6B7280;
+  --color-slot-cleaning-bg: #F3F4F6;
+  --color-slot-cleaning-fg: #374151;
+  --color-slot-cleaning-border: #9CA3AF;
+  --color-slot-cleaning-stripe: #E5E7EB;
+  --color-slot-not-startable-bg: #FFFFFF;
+  --color-slot-not-startable-fg: #374151;
+  --color-slot-not-startable-border: #6B7280;
+  --color-slot-pending-bg: #F3E8FF;
+  --color-slot-pending-fg: #581C87;
+  --color-slot-pending-border: #7E22CE;
+  --color-slot-closed-bg: #EEF0F3;
+  --color-slot-closed-fg: #374151;
+  --color-slot-closed-border: #9CA3AF;
+  --color-slot-closed-stripe: #E2E5EA;
+  --color-slot-past-bg: #EEF0F3;
+  --color-slot-past-fg: #5B6470;
+  --color-slot-past-border: #C4C9D1;
+  --pattern-slot-cleaning: repeating-linear-gradient(135deg, var(--color-slot-cleaning-stripe) 0 6px, var(--color-slot-cleaning-bg) 6px 12px);
+  --pattern-slot-closed: repeating-linear-gradient(90deg, var(--color-slot-closed-stripe) 0 2px, var(--color-slot-closed-bg) 2px 8px);
+
+  /* ---- booking status (staff) ---- */
+  --color-status-unconfirmed-bg: #FFEDD5;
+  --color-status-unconfirmed-fg: #7C2D12;
+  --color-status-unconfirmed-border: #C2410C;
+  --color-status-confirmed-bg: #DBEAFE;
+  --color-status-confirmed-fg: #1E3A8A;
+  --color-status-confirmed-border: #1D4ED8;
+  --color-status-checked-in-bg: #DCFCE7;
+  --color-status-checked-in-fg: #14532D;
+  --color-status-checked-in-border: #166534;
+  --color-status-pending-approval-bg: #F3E8FF;
+  --color-status-pending-approval-fg: #581C87;
+  --color-status-pending-approval-border: #7E22CE;
+  --color-status-approved-bg: #DBEAFE;
+  --color-status-approved-fg: #1E3A8A;
+  --color-status-approved-border: #1D4ED8;
+  --color-status-short-notice-bg: #FEF3C7;
+  --color-status-short-notice-fg: #78350F;
+  --color-status-short-notice-border: #B45309;
+  --color-status-no-show-eligible-bg: #FEE2E2;
+  --color-status-no-show-eligible-fg: #7F1D1D;
+  --color-status-no-show-eligible-border: #B91C1C;
+  --color-status-cancelled-bg: #F3F4F6;
+  --color-status-cancelled-fg: #374151;
+  --color-status-cancelled-border: #6B7280;
+  --color-status-released-bg: #F3F4F6;
+  --color-status-released-fg: #374151;
+  --color-status-released-border: #6B7280;
+  --color-status-closed-day-bg: #EEF0F3;
+  --color-status-closed-day-fg: #374151;
+  --color-status-closed-day-border: #6B7280;
+
+  /* ---- feedback ---- */
+  --color-feedback-success-bg: #DCFCE7;
+  --color-feedback-success-fg: #14532D;
+  --color-feedback-success-border: #166534;
+  --color-feedback-success-icon: #166534;
+  --color-feedback-warning-bg: #FFF4E5;
+  --color-feedback-warning-fg: #6B3400;
+  --color-feedback-warning-border: #B45309;
+  --color-feedback-warning-icon: #B45309;
+  --color-feedback-error-bg: #FDECEC;
+  --color-feedback-error-fg: #8A1C1C;
+  --color-feedback-error-text: #B42318;
+  --color-feedback-error-border: #B42318;
+  --color-feedback-error-icon: #B42318;
+  --color-feedback-info-bg: #EEF3FF;
+  --color-feedback-info-fg: #1E3A8A;
+  --color-feedback-info-border: #1D4ED8;
+  --color-feedback-info-icon: #1D4ED8;
+  --color-badge-count-bg: #B42318;
+  --color-badge-count-fg: #FFFFFF;
+
+  /* ---- type (rem so it follows the user's font size) ---- */
+  --font-family-base: 'IBM Plex Sans Thai', 'Noto Sans Thai', 'Leelawadee UI', 'Thonburi', system-ui, sans-serif;
+  --font-size-xs: 0.75rem;
+  --font-size-sm: 0.875rem;
+  --font-size-md: 1rem;
+  --font-size-lg: 1.125rem;
+  --font-size-xl: 1.25rem;
+  --font-size-2xl: 1.5rem;
+  --line-height-body: 1.6;
+  --line-height-control: 1.4;
+  --line-height-heading: 1.35;
+  --font-weight-regular: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+  --measure-prose: 36rem;
+
+  /* ---- spacing (8pt grid) ---- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 40px;
+  --space-8: 48px;
+  --page-pad: 16px;
+  --card-pad: 16px;
+  --content-max: 1200px;
+
+  /* ---- shape and elevation ---- */
+  --radius-chip: 8px;
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --radius-dialog: 16px;
+  --radius-pill: 999px;
+  --border-width-status: 2px;
+  --shadow-card: none;
+  --shadow-bar: 0 -2px 8px rgb(23 25 28 / 0.08);
+  --shadow-drawer: -4px 0 24px rgb(23 25 28 / 0.16);
+  --shadow-toast: 0 4px 16px rgb(23 25 28 / 0.16);
+  --shadow-dialog: 0 8px 32px rgb(23 25 28 / 0.24);
+  --shadow-fab: 0 4px 12px rgb(23 25 28 / 0.24);
+
+  /* ---- sizes ---- */
+  --size-target-min: 44px;
+  --size-target-primary: 48px;
+  --size-fab: 56px;
+  --size-grid-row: 32px;
+  --size-grid-col: 36px;
+  --size-grid-time-col: 72px;
+  --size-bottom-bar: 88px;
+  --size-drawer: 480px;
+  --size-dialog: 560px;
+  --size-popover: 380px;
+
+  /* ---- layers ---- */
+  --z-sticky: 10;
+  --z-fab: 20;
+  --z-popover: 30;
+  --z-drawer: 40;
+  --z-dialog: 50;
+  --z-toast: 60;
+
+  /* ---- motion ---- */
+  --motion-duration-fast: 100ms;
+  --motion-duration-base: 200ms;
+  --motion-duration-slow: 300ms;
+  --motion-easing: cubic-bezier(0.2, 0, 0, 1);
+  --motion-spinner: 0.8s;
+}
+
+@media (min-width: 600px) {
+  :root { --page-pad: 24px; }
+}
+@media (min-width: 840px) {
+  :root {
+    --page-pad: 32px;
+    --card-pad: 24px;
+    --size-grid-row: 36px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-duration-base: 100ms;
+    --motion-duration-slow: 100ms;
+    --motion-spinner: 1.5s;
+  }
+}
