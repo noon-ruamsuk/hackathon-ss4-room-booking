@@ -1,5 +1,5 @@
 // App: providers + route matching + shells. Layout and wiring only.
-import { Suspense, useEffect, useMemo, type ReactNode } from 'react';
+import { Suspense, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { ToastProvider } from '../ui/index.ts';
 import { isMockMode } from './api-client/index.ts';
 import { STAFF_FEATURES } from './features/index.ts';
@@ -26,11 +26,24 @@ function useMatch(pathname: string): { route: RouteDef; params: Params } {
 }
 
 /** Mounted once per navigation; after the page renders, focus its h1 (not on first load). */
-function RouteFrame({ title, navigation, children }: { title: string; navigation: number; children: ReactNode }) {
+function RouteFrame({ title, navigation, frameKey, children }: { title: string; navigation: number; frameKey: string; children: ReactNode }) {
   useDocumentTitle(title);
+  const lastKey = useRef(frameKey);
   useEffect(() => {
-    if (navigation > 0) focusPageTitle();
-  }, [navigation]);
+    // Moving inside a route group (board ↔ drawer) keeps focus where the page puts it.
+    const sameFrame = lastKey.current === frameKey;
+    lastKey.current = frameKey;
+    if (navigation === 0) return;
+    if (!(sameFrame && frameKey.startsWith('group:'))) {
+      focusPageTitle();
+      return;
+    }
+    // Inside a group the page owns focus (e.g. a drawer). Only recover focus that was lost to <body>.
+    const id = window.setTimeout(() => {
+      if (!document.activeElement || document.activeElement === document.body) focusPageTitle();
+    }, 400);
+    return () => window.clearTimeout(id);
+  }, [navigation, frameKey]);
   return <>{children}</>;
 }
 
@@ -45,10 +58,11 @@ export function App() {
   }, [loc.pathname]);
   const { route, params } = useMatch(loc.pathname);
   const Page = route.component;
+  const frameKey = route.group ? `group:${route.group}` : loc.pathname;
   const page = (
     <ParamsContext.Provider value={params}>
       <Suspense fallback={<PageFallback />}>
-        <RouteFrame key={`${route.pattern}#${loc.navigation}`} title={route.title} navigation={loc.navigation}>
+        <RouteFrame key={frameKey} frameKey={frameKey} title={route.title} navigation={loc.navigation}>
           <Page />
         </RouteFrame>
       </Suspense>
@@ -57,7 +71,7 @@ export function App() {
   return (
     <SessionProvider>
       <ToastProvider>
-        {isMockMode() ? <p className="ui-dev-flag" data-testid="mock-flag">โหมดจำลอง API (dev เท่านั้น) · ข้อมูลไม่ใช่ของจริง</p> : null}
+        {import.meta.env.DEV && isMockMode() ? <p className="ui-dev-flag" data-testid="mock-flag">โหมดจำลอง API (dev เท่านั้น) · ข้อมูลไม่ใช่ของจริง</p> : null}
         {route.area === 'staff' ? <StaffShell route={route}>{page}</StaffShell> : <CustomerShell>{page}</CustomerShell>}
       </ToastProvider>
     </SessionProvider>

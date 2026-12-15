@@ -12,6 +12,8 @@ export interface RouteDef {
   /** Staff page shown without the nav header (login, forced password change). */
   bare?: boolean;
   component: LazyExoticComponent<ComponentType>;
+  /** Routes in one group share a mounted page (e.g. board + its detail drawer): no remount, no h1 focus move. */
+  group?: string;
 }
 
 export const ROUTES: readonly RouteDef[] = [
@@ -22,10 +24,10 @@ export const ROUTES: readonly RouteDef[] = [
 
   { pattern: '/staff/login', title: 'เข้าสู่ระบบร้าน', area: 'staff', public: true, bare: true, component: lazy(() => import('../pages/staff/LoginPage.tsx')) },
   { pattern: '/staff/password', title: 'ตั้งรหัสผ่านใหม่', area: 'staff', bare: true, component: lazy(() => import('../pages/staff/PasswordPage.tsx')) },
-  { pattern: '/staff', title: 'ตารางห้อง', area: 'staff', component: lazy(() => import('../pages/staff/BoardPage.tsx')) },
+  { pattern: '/staff', title: 'ตารางห้อง', area: 'staff', group: 'board', component: lazy(() => import('../pages/staff/BoardPage.tsx')) },
   { pattern: '/staff/queues', title: 'งานรอติดตาม', area: 'staff', component: lazy(() => import('../pages/staff/QueuesPage.tsx')) },
   { pattern: '/staff/bookings/new', title: 'เพิ่มการจอง', area: 'staff', component: lazy(() => import('../pages/staff/NewBookingPage.tsx')) },
-  { pattern: '/staff/bookings/:id', title: 'รายละเอียดการจอง', area: 'staff', component: lazy(() => import('../pages/staff/BoardPage.tsx')) },
+  { pattern: '/staff/bookings/:id', title: 'รายละเอียดการจอง', area: 'staff', group: 'board', component: lazy(() => import('../pages/staff/BoardPage.tsx')) },
   { pattern: '/staff/bookings/:id/reschedule', title: 'เลื่อนหรือเปลี่ยนห้อง', area: 'staff', component: lazy(() => import('../pages/staff/ReschedulePage.tsx')) },
   { pattern: '/staff/closed-dates', title: 'วันปิดร้าน', area: 'staff', component: lazy(() => import('../pages/staff/ClosedDatesPage.tsx')) },
   { pattern: '/staff/users', title: 'บัญชีพนักงาน', area: 'staff', ownerOnly: true, component: lazy(() => import('../pages/staff/UsersPage.tsx')) },
