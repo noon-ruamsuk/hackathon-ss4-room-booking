@@ -3,31 +3,36 @@
 - **ผู้จัดทำ:** right-hand:sa (ขั้น 3 ของ plan.md)
 - **อ้างอิง:** `requirements/SA-Meeting-Room-Handoff.md` (หัวข้อ 2, 4, 5, 7.2, 7.3), `plan.md` (D1–D5, H1–H22), `brief.md`, `app/docs/ux-flows.md`
 - **สถานะ:** แบบฉบับรวม H1–H22 ที่ Lead รับแล้ว ไฟล์นี้เป็นแหล่งหลักของชื่อ error code ถ้า ux-flows.md ใช้ชื่อต่างจากนี้ ให้ยึดไฟล์นี้
-- **ตรวจกับ:** Bun 1.4.5 (SQLite 3.51.0 ในตัว), hono 5.0.3, vite 8.4.3, react 19.3.1, @playwright/test 1.66.0, @axe-core/playwright 4.14.1 (15 ธ.ค. 2569)
-- **เปลี่ยน runtime (15 ธ.ค., นูญสั่ง):** จาก Node 26 + `node:sqlite` เป็น **Bun** Lead รันพฤติกรรม SQLite ที่แบบนี้พึ่งพาบน `bun:sqlite` ซ้ำแล้ว ผลตรงกันทุกข้อ (ดูท้าย §2.0)
+- **ตรวจกับ:** wrangler 4.158 + workerd ในเครื่อง (spike ของ Lead 15 ธ.ค.), hono 5.0.3, vite 8.4.3, react 19.3.1, @playwright/test 1.66.0, @axe-core/playwright 4.14.1
+- **เปลี่ยน platform (15 ธ.ค., นูญเลือก):** จาก VM + Bun + ไฟล์ SQLite เป็น **Cloudflare Workers + Durable Object (SQLite)** บน Free plan ไม่มีค่าใช้จ่ายและไม่ต้องใช้บัตร Bun ยังใช้เป็นตัวติดตั้ง package และรันสคริปต์ แต่ runtime ของ server คือ workerd
 
 ## 2.0 Stack
 
 | ส่วน | เลือก | เหตุผล |
 |---|---|---|
-| Backend | **Hono 5.0.3** (adapter `hono/bun`) | routing, signed cookie, `serveStatic` จาก `hono/bun` server เปิดด้วย `export default { port, fetch: app.fetch }` ไม่ต้องมี @hono/node-server |
-| Runtime | **Bun ≥ 1.4** · `bun src/api/main.ts` | Bun รัน `.ts` ได้เลย ไม่ต้อง build server ยังคงห้ามใช้ `enum`/namespace/parameter properties (`erasableSyntaxOnly`) เพื่อให้โค้ด domain ใช้ร่วมกับ Vite ได้ไม่ติด runtime |
-| DB | `bun:sqlite` `Database` ไฟล์ `.data/room-booking.db` เปิดด้วย `{ strict: true }` | import ไว้ที่ `src/data/db/connection.ts` ไฟล์เดียว ใช้ `db.inTransaction` แทน `isTransaction` และ error มี `code` เป็นข้อความ (`SQLITE_CONSTRAINT_PRIMARYKEY`) กับ `errno` เป็นตัวเลข |
-| Web | Vite 8.4 + React 19.3 + @vitejs/plugin-react 6 · รันผ่าน `bunx --bun vite` | ตามแผน D3 |
-| Test | **`bun test`** (unit + integration, นาฬิกาปลอมด้วย `setSystemTime` จาก `bun:test`) · Playwright 1.66 + @axe-core/playwright 4.14 | ไม่ต้องใช้ Vitest; Playwright test runner ยังรันบน Node (`bunx playwright test` เรียก Node ที่ติดตั้งในเครื่อง) เพราะ Playwright รองรับ Node อย่างเป็นทางการเท่านั้น |
-| Dev | สคริปต์ `dev` รัน api (`bun --watch`) กับ vite พร้อมกันด้วย `concurrently` | |
-| Package manager | **bun + `bun.lock`** (ตัดสินแล้ว) | ผู้ตรวจต้องติดตั้ง Bun (`curl -fsSL https://bun.sh/install \| bash`) README ต้องเขียนไว้บนสุด |
+| Platform | **Cloudflare Workers (Free plan)** โดเมน `ss4.zenesta.org` ผูกเป็น Custom Domain | ฟรีจริง ไม่มี server ให้ดูแล HTTPS และใบรับรองจัดการให้ ไม่มี port เปิด |
+| API | **Hono 5.0.3** ใน Worker (`src/api`) | routing, signed cookie, middleware ใช้บน Workers ได้ตรง ๆ |
+| ข้อมูล | **Durable Object `BookingStore` 1 ตัว (ชื่อ `main`) ที่ใช้ SQLite storage** | Free plan ใช้ได้เฉพาะ DO แบบ SQLite DO รันทีละคำขอ (single-threaded) จึงได้ "ผู้เขียนทีละราย" เหมือนแบบเดิม และ `ctx.storage.transactionSync()` ให้ transaction แบบ sync ที่ rollback เมื่อ throw |
+| หน้าเว็บ | Vite 8.4 + React 19.3 build เป็น static แล้วเสิร์ฟด้วย Workers Static Assets (`not_found_handling = "single-page-application"`, `run_worker_first = ["/api/*"]`) | Worker เดียวเสิร์ฟทั้งหน้าเว็บและ API |
+| Test | Vitest + `@cloudflare/vitest-plugin` (integration ใน workerd จริง พร้อม `runInDurableObject`) · Playwright 1.66 + @axe-core/playwright | `bun test` รันใน workerd ไม่ได้ จึงใช้ Vitest ชุดเดียวทั้ง unit และ integration |
+| เครื่องมือ | **bun** (ติดตั้ง package, `bun.lock`, รันสคริปต์) · **wrangler** (dev, deploy, secrets) เป็น devDependency | – |
 
-ผลตรวจ `bun:sqlite` บน Bun 1.4.5 (Lead, 15 ธ.ค.):
+ข้อจำกัดของ Free plan ที่เกี่ยวข้อง (เอกสาร Cloudflare, ธ.ค. 2569):
+- Worker: CPU 10 ms ต่อคำขอ, 100,000 คำขอต่อวัน งานหนักทั้งหมด (กฎ, SQL, hash รหัสผ่าน) จึงทำใน DO ไม่ใช่ใน Worker
+- Durable Object: 100,000 คำขอ/วัน, 13,000 GB-s/วัน, เขียน 100,000 แถว/วัน, อ่าน 5 ล้านแถว/วัน, พื้นที่รวม 5 GB เกินพอสำหรับ demo
+- CPU ต่อคำขอของ DO บน Free plan เอกสารไม่ระบุชัด ถ้า hash รหัสผ่านโดน limit ให้ลดรอบ PBKDF2 (ดู R-DO2)
 
-| พฤติกรรมที่แบบนี้พึ่งพา | ผล |
-|---|---|
-| UPDATE ที่ version ไม่ตรง | `changes: 0` ไม่ throw (ต้องเช็ก `changes === 1` เอง) |
-| PK ซ้ำใน `room_slot_claims` (`WITHOUT ROWID`) | `code SQLITE_CONSTRAINT_PRIMARYKEY`, `errno 1555`, transaction ยังเปิดอยู่ |
-| FK แบบ deferred ล้มตอน COMMIT | `code SQLITE_CONSTRAINT_FOREIGNKEY`, `errno 787`, `inTransaction` ยังเป็น `true` จึงต้อง ROLLBACK ใน catch |
-| connection ที่สอง `BEGIN IMMEDIATE` ระหว่างอีกฝั่งถือ lock | `code SQLITE_BUSY`, `errno 5` |
-| `db.transaction(fn)` throw กลางทาง | rollback ครบ (มี `.immediate()` ให้ใช้ แต่แบบนี้ยังใช้ `inWriteTransaction` ของเราเพื่อคุม error mapping) |
-| `setSystemTime` ใน `bun test` | `new Date()` คืนเวลาที่ตั้งไว้ |
+ผล spike ของ Lead บน workerd ในเครื่อง (15 ธ.ค.):
+
+| พฤติกรรม | ผล | ผลต่อแบบ |
+|---|---|---|
+| `PRAGMA foreign_keys` | เปิดอยู่ (`1`) | – |
+| UPDATE ที่ version ไม่ตรง | `rowsWritten: 0` ไม่ throw | เช็ก `rowsWritten === 1` เอง |
+| PK ซ้ำใน `transactionSync` | throw `SQLITE_CONSTRAINT_PRIMARYKEY` และ rollback ทั้งก้อน | map เป็น `SLOT_CONFLICT` จาก `message` |
+| FK แบบ immediate ผิดใน `transactionSync` | throw `SQLITE_CONSTRAINT_FOREIGNKEY` และ rollback | ใช้ได้ |
+| **FK แบบ `DEFERRABLE INITIALLY DEFERRED` ผิด** | **DO ถูก reset ทั้งตัว** ("rolled back to its last known good state") จับด้วย try/catch ไม่ได้ | **ห้ามใช้ deferred FK** เปลี่ยนเป็น FK ปกติและเรียงลำดับคำสั่งให้ถูก (ดู 2.7) |
+| `sql.exec("BEGIN")` | ถูกปฏิเสธ ต้องใช้ `transactionSync()` | ไม่มี BEGIN/COMMIT ในโค้ด |
+| PBKDF2-SHA256 100,000 / 600,000 รอบ | ทำงานได้ในเครื่อง | ใช้ 600,000 รอบตามคำแนะนำ OWASP ถ้า production โดน CPU limit ค่อยลด |
 
 ## 2.1 โครงสร้างโฟลเดอร์และเจ้าของ
 
@@ -47,13 +52,15 @@ src/
     queues.ts          isInCallQueue, isInApprovalQueue, isApprovalOverdue, businessMinutesBetween (H21)
     grid.ts            buildScheduleSnapshot
   contracts/           [Lead; software+web ต้องตกลงกันก่อนแก้] api-types.ts (DTO, envelope)
-  data/                [software] db/{connection,schema.sql,migrate,transaction,seed,invariants}.ts, repos/*
-  services/            [software] use case ละไฟล์ + clock.ts, idempotency.ts, faults.ts
-  api/                 [software] app.ts, main.ts, auth.ts, error-mapping.ts, projections.ts, routes/{public,staff,session,test-only}.ts
+  data/                [software] schema.sql, migrate.ts, transaction.ts, seed.ts, invariants.ts, repos/* (รับ SqlStorage เป็นอาร์กิวเมนต์)
+  services/            [software] use case ละไฟล์ + clock.ts, idempotency.ts, faults.ts, password.ts (PBKDF2)
+  store/               [software] booking-store.ts: class BookingStore extends DurableObject เปิด RPC method ละ use case, migrate ใน blockConcurrencyWhile
+  api/                 [software] worker.ts (entry: export default + export BookingStore), app.ts, auth.ts, error-mapping.ts, projections.ts, routes/{public,staff,session,test-only}.ts
   web/                 [web] main.tsx, App.tsx, api-client/, state/, copy/messages.th.ts (ข้อความไทยต่อ ReasonCode)
   ui/                  [web] component kit + theme/tokens.css
   pages/               [web] customer/*, staff/*
-scripts/               [software] db-reset.ts, check-layers.ts
+scripts/               [software] check-layers.ts
+wrangler.jsonc         [Lead] DO binding + migration `new_sqlite_classes`, assets, custom domain, vars
 tests/unit | tests/integration  [software]      tests/e2e  [qa]
 ```
 
@@ -61,33 +68,36 @@ tests/unit | tests/integration  [software]      tests/e2e  [qa]
 
 | layer | import ได้ | ห้าม |
 |---|---|---|
-| domain | domain | `node:*`, `bun:*`, react, fetch, `new Date()`/`Date.now()` ที่ไม่มีอาร์กิวเมนต์ |
+| domain | domain | `node:*`, `cloudflare:*`, react, fetch, `new Date()`/`Date.now()` ที่ไม่มีอาร์กิวเมนต์ |
 | contracts | `import type` จาก domain | ค่า runtime |
-| data | domain, `bun:sqlite` | services, api, web |
-| services | domain, data, contracts | api, web, hono |
-| api | services, domain, contracts, hono | data (ยกเว้น `main.ts`) |
+| data | domain, type `SqlStorage` | services, store, api, web |
+| services | domain, data, contracts | store, api, web, hono |
+| store | services, data, `cloudflare:workers` | api, web, hono |
+| api | store (ผ่าน RPC stub เท่านั้น), domain, contracts, hono | data, services |
 | web/ui/pages | domain, contracts, ui | data, services, api |
 
 tsconfig แยกเป็นสองไฟล์ ทั้งสองไฟล์มี `noEmit`, `allowImportingTsExtensions`, `erasableSyntaxOnly`, `verbatimModuleSyntax`
-- `tsconfig.server.json`: `module: esnext`, `moduleResolution: bundler`, `types: ["bun"]` (ติดตั้ง `@types/bun`)
+- `tsconfig.server.json`: `module: esnext`, `moduleResolution: bundler`, types จาก `wrangler types` (ไฟล์ `worker-configuration.d.ts`)
 - `tsconfig.web.json`: bundler + `react-jsx` + DOM
 
 package.json scripts (เรียกด้วย `bun run <ชื่อ>`):
 
 ```json
 {
-  "dev": "concurrently -k -n api,web \"bun --watch src/api/main.ts\" \"bunx --bun vite\"",
-  "typecheck": "tsc -p tsconfig.server.json && tsc -p tsconfig.web.json",
-  "build": "bun run typecheck && bunx --bun vite build",
-  "start": "bun src/api/main.ts",
-  "test": "bun test tests/unit tests/integration",
-  "test:e2e": "bunx playwright test",
-  "db:reset": "bun scripts/db-reset.ts",
+  "dev": "concurrently -k -n api,web \"wrangler dev --port 8787\" \"vite\"",
+  "typecheck": "wrangler types && tsc -p tsconfig.server.json && tsc -p tsconfig.web.json",
+  "build": "bun run typecheck && vite build",
+  "preview": "bun run build && wrangler dev",
+  "test": "vitest run",
+  "test:e2e": "playwright test",
+  "deploy": "bun run build && wrangler deploy",
   "lint:layers": "bun scripts/check-layers.ts"
 }
 ```
 
-Vite dev proxy ส่ง `/api` ไปที่ `127.0.0.1:8787` ส่วน `start` เสิร์ฟ `dist/web`
+- Vite dev proxy ส่ง `/api` ไปที่ `127.0.0.1:8787` (wrangler dev) ตอน deploy Worker เสิร์ฟ `dist/web` ผ่าน assets
+- ค่าลับตอน dev อยู่ใน `.dev.vars` (ไม่ commit) มี `.dev.vars.example` ใน repo ตอน production ตั้งด้วย `wrangler secret put`
+- wrangler ต้องเป็นเวอร์ชันที่รองรับ `compatibility_date` ที่ตั้งไว้ (wrangler 4.158 ในเครื่องรองรับถึง 2026-11-11)
 
 ## 2.2 ReasonCode: enum กลางชุดเดียว
 
@@ -137,7 +147,7 @@ export const CLIENT_ONLY_CODES = ['OUTCOME_UNKNOWN'] as const;  // server ไม
 | `NOT_ELIGIBLE` (release) | `RELEASE_TOO_EARLY` |
 | `NOT_ELIGIBLE` (check-in) | `OUTSIDE_CHECK_IN_WINDOW` |
 | `NOT_ELIGIBLE` (approval pending) | `INVALID_STATE` + `details.reason: 'APPROVAL_PENDING'` |
-| `BUSY`, `INTERNAL` | `SERVER_ERROR` (503 + `details.retryable: true` หรือ 500) |
+| `INTERNAL` (รวม DO ถูก reset หรือเรียก DO ไม่สำเร็จ) | `SERVER_ERROR` (503 + `details.retryable: true` เมื่อเรียก DO ไม่ได้, นอกนั้น 500) |
 
 ```ts
 // errors.ts
@@ -363,12 +373,11 @@ export function getEndOptions(
 
 ## 2.5 SQLite DDL
 
-DDL ทดสอบรันแล้วบน SQLite 3.55.0 (SA) และพฤติกรรม transaction/constraint ทวนซ้ำบน Bun 1.4.5 + SQLite 3.51.0 (Lead) ใช้ฟีเจอร์ที่มีตั้งแต่ SQLite 3.37 (`STRICT`) จึงใช้ได้ทั้งสองเวอร์ชัน
+DDL รันใน Durable Object (`ctx.storage.sql`) ซึ่งเปิด foreign keys อยู่แล้ว ไม่ต้องตั้ง WAL หรือ busy timeout
 
-ตอนเปิดการเชื่อมต่อ:
-- `new Database(path, { create: true, strict: true })` แล้ว `PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;` (bun:sqlite ไม่เปิด foreign keys ให้เอง)
-- `PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;`
-- `PRAGMA user_version` เก็บเวอร์ชัน schema
+ตอนสร้าง DO (`constructor` → `ctx.blockConcurrencyWhile`):
+- อ่านเวอร์ชัน schema จากตาราง `schema_meta(version INTEGER)` แล้วรัน migration ที่ยังไม่ได้รันใน `transactionSync`
+- ถ้ายังไม่มีบัญชีเจ้าของ สร้างจาก secret `OWNER_USERNAME` + `OWNER_INITIAL_PASSWORD`
 
 ```sql
 CREATE TABLE rooms (
@@ -383,7 +392,7 @@ CREATE TABLE staff (                        -- บัญชีสมาชิก
   username TEXT NOT NULL UNIQUE COLLATE NOCASE CHECK (username GLOB '[a-z0-9._-]*' AND length(username) BETWEEN 3 AND 32),
   display_name TEXT NOT NULL CHECK (length(trim(display_name)) BETWEEN 1 AND 60),
   role TEXT NOT NULL CHECK (role IN ('OWNER','STAFF')),
-  password_hash TEXT NOT NULL,              -- Bun.password.hash (argon2id) ไม่เก็บรหัสจริง
+  password_hash TEXT NOT NULL,              -- 'pbkdf2-sha256$600000$<salt b64>$<hash b64>' ไม่เก็บรหัสจริง
   must_change_password INTEGER NOT NULL DEFAULT 1 CHECK (must_change_password IN (0,1)),
   is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
   session_version INTEGER NOT NULL DEFAULT 1, -- เพิ่มเมื่อเปลี่ยนรหัสหรือปิดบัญชี ทำให้ cookie เก่าใช้ไม่ได้
@@ -429,7 +438,7 @@ CREATE TABLE room_slot_claims (
   booking_id INTEGER NOT NULL,
   slot_kind TEXT NOT NULL CHECK (slot_kind IN ('USE','CLEANING')),
   PRIMARY KEY (room_id, slot_start_utc),
-  FOREIGN KEY (booking_id, room_id) REFERENCES bookings (booking_id, room_id) DEFERRABLE INITIALLY DEFERRED
+  FOREIGN KEY (booking_id, room_id) REFERENCES bookings (booking_id, room_id)   -- FK ปกติ ห้าม DEFERRABLE (deferred FK ที่ผิดทำให้ DO reset ทั้งตัว)
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX ix_claims_booking ON room_slot_claims (booking_id, room_id);
 
@@ -480,12 +489,12 @@ CREATE TABLE closed_date_events (           -- ประวัติการต
 - ไม่ ACTIVE มี claim 0 แถว
 - ห้องของ claim ตรงกับห้องของ booking
 
-**Seed** (`bun run db:reset`; `D0` = วันนี้ ถ้าเป็นอาทิตย์ใช้วันเปิดถัดไป, `D±n` = นับเฉพาะวันเปิด, รับ `SEED_NOW` ได้)
+**Seed** (dev/e2e: `/api/__test__/reset`; production: ข้อมูลตัวอย่างเมื่อ var `SEED_DEMO_DATA=1` และตารางยังว่าง; `D0` = วันนี้ ถ้าเป็นอาทิตย์ใช้วันเปิดถัดไป, `D±n` = นับเฉพาะวันเปิด, รับ `SEED_NOW` ได้)
 
 | ข้อมูล | ค่า |
 |---|---|
 | rooms | A 4 · B 6 · C 8 · D 12 คน (H10) |
-| staff | เจ้าของ 1 บัญชีจาก env `OWNER_USERNAME` + `OWNER_INITIAL_PASSWORD` (ถ้ามีบัญชีอยู่แล้วไม่ทับ) · โหมด demo (`SEED_DEMO_STAFF=1`) เพิ่ม `staff-morning` "พนักงานกะเช้า" และ `staff-afternoon` "พนักงานกะบ่าย" รหัสจาก env `DEMO_STAFF_PASSWORD` · ไม่มีรหัสใดอยู่ใน repo |
+| staff | เจ้าของ 1 บัญชีจาก secret `OWNER_USERNAME` + `OWNER_INITIAL_PASSWORD` (ถ้ามีบัญชีอยู่แล้วไม่ทับ) · โหมด demo (var `SEED_DEMO_STAFF=1`) เพิ่ม `staff-morning` "พนักงานกะเช้า" และ `staff-afternoon` "พนักงานกะบ่าย" รหัสจาก secret `DEMO_STAFF_PASSWORD` · ไม่มีรหัสใดอยู่ใน repo |
 | closed_dates | D+10 "วันหยุดพิเศษ (ตัวอย่าง)" + event CLOSED |
 
 | # | วัน ห้อง เวลา | source | สถานะ | ใช้สาธิต |
@@ -564,7 +573,7 @@ CREATE TABLE closed_date_events (           -- ประวัติการต
 | `POST /api/staff/users` (OWNER) | `{ username, displayName, temporaryPassword }` | `201` · role เป็น STAFF เสมอ · `must_change_password = 1` |
 | `PATCH /api/staff/users/:id` (OWNER) | `{ displayName?, isActive?, temporaryPassword? }` | `200` · ปิดบัญชีตัวเองไม่ได้ (`INVALID_STATE`) |
 
-- เก็บรหัสด้วย `Bun.password.hash(pw, 'argon2id')` ตรวจด้วย `Bun.password.verify` ถ้าไม่พบ username ให้ verify กับ hash หลอกด้วย เพื่อให้เวลาตอบเท่ากัน
+- เก็บรหัสด้วย WebCrypto PBKDF2-SHA256 600,000 รอบ salt สุ่ม 16 ไบต์ ทำใน DO (ไม่ทำใน Worker เพราะ CPU 10 ms) เทียบผลด้วยการเปรียบเทียบแบบเวลาคงที่ ถ้าไม่พบ username ให้คำนวณกับ hash หลอกด้วย เพื่อให้เวลาตอบเท่ากัน
 - cookie: `setSignedCookie(c, 'rb_staff_session', `${staffId}.${sessionVersion}.${expEpoch}`, SESSION_SECRET, { httpOnly:true, sameSite:'Strict', secure:isProd, path:'/', maxAge:43200 })` ตอนอ่านตรวจลายเซ็น, `exp`, `is_active` และ `session_version` ตรงกับ DB
 - middleware `requireRole('OWNER')` ครอบ route ของเจ้าของ ฝั่ง service ตรวจ role ซ้ำอีกชั้น (actor มี `role`)
 - บัญชีที่ `must_change_password = 1` ใช้ได้แค่ `/me/password` และ `DELETE session` จนกว่าจะเปลี่ยนรหัส
@@ -602,30 +611,24 @@ CREATE TABLE closed_date_events (           -- ประวัติการต
 ## 2.7 Transaction pseudo-code
 
 ```ts
-export function inWriteTransaction<T>(db: Database, fn: () => T): T {   // Database จาก bun:sqlite
-  db.exec('BEGIN IMMEDIATE');                    // จองสิทธิ์เขียนทันที ไม่มี lock upgrade จึงไม่มี deadlock
-  try { const r = fn(); db.exec('COMMIT'); return r; }   // fn ต้อง sync ห้าม await
-  catch (err) {
-    if (db.inTransaction) db.exec('ROLLBACK');   // ตรวจแล้ว: COMMIT ที่ล้มเพราะ FK แบบ deferred ทำให้ transaction ยังเปิดค้าง
-    throw mapSqliteError(err);                   // 1555/2067 บน claims → SLOT_CONFLICT · 5 → SERVER_ERROR(503, retryable)
+// src/data/transaction.ts — ใช้ใน DO เท่านั้น
+export function inWriteTransaction<T>(storage: DurableObjectStorage, fn: (sql: SqlStorage) => T): T {
+  try {
+    return storage.transactionSync(() => fn(storage.sql));   // fn ต้อง sync ห้าม await (transactionSync บังคับอยู่แล้ว)
+  } catch (err) {
+    throw mapSqliteError(err);   // message มี SQLITE_CONSTRAINT_PRIMARYKEY/UNIQUE บน room_slot_claims → SLOT_CONFLICT · อื่น ๆ → SERVER_ERROR
   }
 }
-function updateWithVersion(id, expectedVersion, patch) {
-  const r = db.prepare(`UPDATE bookings SET ..., version = version + 1, updated_at_utc = ?
-                        WHERE booking_id = ? AND version = ?`).run(..., id, expectedVersion);
-  if (r.changes !== 1) throw err('STALE_VERSION', { current: bookings.get(id) });   // ไม่ปล่อยผ่านเงียบเมื่อ 0 แถว
-}
-function loadForUpdate(id, v) {
-  const b = bookings.get(id) ?? throw err('NOT_FOUND');
-  if (b.version !== v) throw err('STALE_VERSION', { current: b });
-  return b;
-}
-function idempotent(scope, key, payload, run) {   // เรียกใน tx · ผลเดิมคืน replay · hash ต่างได้ IDEMPOTENCY_KEY_REUSED
-  ...
+function updateWithVersion(sql, id, expectedVersion, patch) {
+  const r = sql.exec(`UPDATE bookings SET ..., version = version + 1, updated_at_utc = ?
+                      WHERE booking_id = ? AND version = ?`, ..., id, expectedVersion);
+  if (r.rowsWritten !== 1) throw err('STALE_VERSION', { current: bookings.get(id) });   // UPDATE 0 แถวไม่ throw เอง
 }
 ```
 
-SQLite มีผู้เขียนได้ทีละรายทั้งไฟล์ ทุกคำสั่งข้างล่างจึงทำงานตามลำดับ และอ่าน `closed_dates` กับ claims ที่ commit แล้วภายใน lock เสมอ (IT05 และ §5.5 กรณีที่ยังไม่มีแถวของวันนั้น) ทุกคำสั่งใช้ `now = receivedAt` (H15)
+ลำดับคำสั่งเมื่อเปลี่ยนห้อง (เพราะ FK ของ claims ตรวจทันที): ลบ claim เดิมของ booking → UPDATE `bookings.room_id` → INSERT claim ใหม่ ถ้าห้องเดิมให้ลำดับ release → update → retype → add เหมือนเดิม
+
+Durable Object `main` รับคำขอทีละรายการ และทุก use case เป็น RPC method ที่ทำงานใน `transactionSync` ครั้งเดียวโดยไม่มี `await` คั่น ทุกคำสั่งข้างล่างจึงทำงานตามลำดับ และอ่าน `closed_dates` กับ claims ที่ commit แล้วภายใน lock เสมอ (IT05 และ §5.5 กรณีที่ยังไม่มีแถวของวันนั้น) ทุกคำสั่งใช้ `now = receivedAt` (H15)
 
 ```
 createBooking(actor, key, draft, now):
@@ -647,7 +650,7 @@ reschedule(staff, id, v, draft, now):
       claims.retype(d.retype); claims.insert(d.add)
       faults.hit('afterClaimsWritten')
       events.insert(RESCHEDULED, p.noticeClass, changes:{before, after})
-  COMMIT ตรวจ FK แบบ deferred (ห้องของ claim ต้องตรงกับ booking)
+  FK ปกติตรวจทุกคำสั่ง ห้องของ claim จึงตรงกับ booking เสมอ
 
 cancelBooking(staff, id, v, reason, now):
   tx: b = loadForUpdate; notice = checkCancel(b, now, reason)
@@ -679,17 +682,18 @@ reopenClosedDate(staff, date, now):
       closedDates.delete(date); closedDateEvents.insert(REOPENED)
 ```
 
-การอ่านหลาย query (schedule, queues, detail) ห่อด้วย `BEGIN`…`COMMIT` แบบอ่านอย่างเดียว เพื่อให้ทุก query เห็นข้อมูลชุดเดียวกัน
+การอ่านหลาย query (schedule, queues, detail) เป็น RPC method เดียวที่ไม่มี `await` คั่น DO จึงไม่สลับไปทำคำขออื่นระหว่างนั้น ทุก query เห็นข้อมูลชุดเดียวกัน
 
 ## 2.8 แผนทดสอบ
 
 **การปลอมนาฬิกา**
 - Domain รับ `now` เป็นอาร์กิวเมนต์
 - Service inject `createFixedClock(iso)` ที่มี `.set()`/`.advance()` และ middleware ใช้ clock ตัวเดียวกันสร้าง `receivedAt`
-- E2E: server เปิดด้วย `APP_TEST_MODE=1 DB_PATH=.data/e2e.db` แต่ละ test เรียก `/api/__test__/reset {now}`
+- Integration: `@cloudflare/vitest-plugin` รันใน workerd จริง ใช้ `runInDurableObject` เรียก service ใน DO ตรง ๆ และ `reset()` ล้างข้อมูลระหว่าง test
+- E2E: Playwright เปิด `wrangler dev` ด้วย var `APP_TEST_MODE=1` แต่ละ test เรียก `/api/__test__/reset {now}` (route นี้ไม่ลงทะเบียนเมื่อ deploy)
 - UI ใช้ `serverNow` จาก response จึงไม่พึ่งนาฬิกาเบราว์เซอร์ ส่วน `page.clock.setFixedTime` ใช้แค่ให้ข้อความบนจอตรงกัน เพราะ `page.clock` ไม่กระทบ server
 
-**การทำงานพร้อมกัน:** ยิง `Promise.all` ผ่าน `app.request`, ทดสอบ BUSY ข้ามสอง connection และเรียก `assertInvariants` ใน `afterEach`
+**การทำงานพร้อมกัน:** ยิง `Promise.all` หลายคำขอเข้า Worker (`SELF.fetch`) แล้วดูว่าสำเร็จ 1 ที่เหลือ `SLOT_CONFLICT` และเรียก `assertInvariants` ใน `afterEach` (ไม่มีกรณี BUSY เพราะ DO เขียนทีละรายการ)
 
 **ปลอมความล้มเหลว:** `faults.hit(point)`
 
@@ -721,7 +725,7 @@ reopenClosedDate(staff, date, now):
 | IT01/IT02 | – | replay / IDEMPOTENCY_KEY_REUSED | client ส่งซ้ำหลัง timeout |
 | IT03 | – | STALE_VERSION + current | UI โหลดใหม่ |
 | IT04 | – | fault หลัง claims, ไม่มี claim กำพร้า | – |
-| IT05 | – | ทั้งสองลำดับ + BUSY | – |
+| IT05 | – | ทั้งสองลำดับ (ปิดวันก่อน/จองก่อน) | – |
 | **H14** | PAST_TIME: 11:40 เริ่ม 11:30 ผ่าน, 11:00 ไม่ผ่าน, วันก่อนไม่ผ่าน | staff create | – |
 | **H15** | – | requested_at = receivedAt แม้ commit ช้า | – |
 | **H16/H18** | ช่วงเช็กอิน start−30 ถึง end · OUTSIDE_CHECK_IN_WINDOW · PENDING ได้ INVALID_STATE | เช็กอินแล้วออกจากคิว confirmation เดิม · DB CHECK กัน PENDING+CHECKED_IN | – |
@@ -740,11 +744,14 @@ reopenClosedDate(staff, date, now):
 3. **ตัดสินแล้ว: ห้ามเช็กอินรายการ PENDING** ห้ามตามคำแนะนำ ได้ `INVALID_STATE{reason:'APPROVAL_PENDING'}` และ DB มี CHECK กันอีกชั้น หลังเวลาเริ่มให้ใช้ปล่อยห้อง (H17)
 4. **ตัดสินแล้ว: ลบวันปิดของวันนี้ได้** ลบแถวจริงและเก็บประวัติใน `closed_date_events` วันที่ก่อนวันนี้ลบไม่ได้ (`PAST_TIME`) UI มี dialog ยืนยัน (H20)
 5. **`getStartOptions` ต้องได้ snapshot ที่ใหม่** reason จะตรงกับ server ก็ต่อเมื่อ snapshot ยังไม่ล้าสมัย ถ้ามีคนจองตัดหน้า server ยังคืน `SLOT_CONFLICT` ได้ (§4.1) UI ต้องโหลด schedule ใหม่หลังได้ 409
-6. **ตัดสินแล้ว: runtime + lockfile** ใช้ Bun + `bun.lock` (นูญสั่ง 15 ธ.ค.) ความเสี่ยงที่เหลือ: ผู้ตรวจต้องติดตั้ง Bun ก่อน และ Playwright ยังต้องมี Node ในเครื่อง
+6. **ตัดสินแล้ว: platform + เครื่องมือ** Cloudflare Workers + Durable Object (นูญเลือก 15 ธ.ค.) ใช้ bun + `bun.lock` เป็นตัวติดตั้งและรันสคริปต์ ผู้ตรวจรันในเครื่องด้วย `bun install && bun run dev` (wrangler จำลอง Workers + DO ในเครื่อง) Playwright ต้องมี Node
 7. **ค้างจากรอบก่อน:**
    - TypeScript 7.0.2 กับ tsconfig ชุดนี้ยังไม่ได้ลองรัน แนะนำให้ Lead รัน `typecheck` บนโครงเปล่าก่อน ถ้ามีปัญหาให้ตรึงเวอร์ชันที่ผ่าน
    - `app.request` และ middleware `csrf` ของ Hono v5 ยังไม่ได้ตรวจ ดีไซน์นี้ใช้ SameSite=Strict + JSON content-type แทน `csrf`
    - seed ที่ขึ้นกับเวลาสาธิต: ใช้ `SEED_NOW` หรือ `APP_TEST_MODE` + `/__test__/clock`
-   - ห้ามมี `await` ใน transaction: บังคับด้วย type ของ `inWriteTransaction` และ lint
+   - ห้ามมี `await` ใน transaction: `transactionSync` บังคับอยู่แล้ว
+   - **R-DO1** ทุกข้อมูลอยู่ใน DO ตัวเดียว ถ้าคำขอเยอะเกิน DO จะช้า สำหรับร้าน 4 ห้องไม่เป็นปัญหา
+   - **R-DO2** CPU ต่อคำขอของ DO บน Free plan ไม่ระบุในเอกสาร ต้องวัดเวลา hash รหัสผ่าน 600,000 รอบบน production จริงในขั้น 10
+   - **R-DO3** ห้าม deferred FK และห้ามปล่อยให้ข้อมูลผิด constraint หลังจบ transaction เพราะ DO จะ reset ทั้งตัว
    - ใช้ offset +7 คงที่ ซึ่งถูกเพราะไทยไม่มี DST และไม่ใช้ `Temporal` ใน domain เพราะยังไม่ได้ตรวจว่าเบราว์เซอร์เป้าหมายรองรับ
    - เบอร์และ LINE ของร้านใน config เป็นค่าตัวอย่าง (H22) ต้องเปลี่ยนก่อนใช้งานจริง
