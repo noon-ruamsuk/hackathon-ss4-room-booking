@@ -1,6 +1,6 @@
 // Staff shell: session guard, forced password change, header (nav, feature items, account menu),
 // offline banner and <main>. Layout + wiring only; features plug in through STAFF_FEATURES.
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import './shell.css';
 import { Button, Icon, OfflineBanner, PageTitle } from '../../ui/index.ts';
 import { COPY, ROLE_LABEL } from '../copy/messages.th.ts';
@@ -18,22 +18,20 @@ const NAV: readonly { to: string; label: string; ownerOnly?: boolean; match: (p:
   { to: '/staff/users', label: 'บัญชีพนักงาน', ownerOnly: true, match: (p) => p === '/staff/users' },
 ];
 
-function AccountMenu() {
-  const { user, logout } = useSession();
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const btn = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
+type NavItem = { to: string; label: string; current: boolean };
+
+/** Closes a popover on Escape (focus back to its button) and on a pointer down outside it. */
+function useDismiss(open: boolean, close: () => void, btn: RefObject<HTMLButtonElement | null>, panel: RefObject<HTMLElement | null>) {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setOpen(false);
+        close();
         btn.current?.focus();
       }
     };
     const onDown = (e: PointerEvent) => {
-      if (!menu.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node)) setOpen(false);
+      if (!panel.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node)) close();
     };
     document.addEventListener('keydown', onKey);
     document.addEventListener('pointerdown', onDown);
@@ -41,11 +39,48 @@ function AccountMenu() {
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('pointerdown', onDown);
     };
-  }, [open]);
+  }, [open, close, btn, panel]);
+}
+
+function AccountBody({ onNavigate }: { onNavigate: () => void }) {
+  const { user, logout } = useSession();
+  const [busy, setBusy] = useState(false);
   if (!user) return null;
   const role = ROLE_LABEL[user.role] ?? user.role;
   return (
-    <div className="staff-account">
+    <div className="ui-stack ui-stack--sm staff-account__body">
+      <p className="u-strong u-wrap-any">{user.displayName}</p>
+      <p className="u-small u-muted">{role} · {user.username}</p>
+      <Link to="/staff/password" className="ui-link-btn" onClick={onNavigate}>เปลี่ยนรหัสผ่าน</Link>
+      <Button
+        variant="secondary"
+        icon="logout"
+        loading={busy}
+        loadingLabel="กำลังออกจากระบบ…"
+        data-testid="logout"
+        onClick={async () => {
+          setBusy(true);
+          await logout();
+        }}
+      >
+        ออกจากระบบ
+      </Button>
+    </div>
+  );
+}
+
+/** Wide screens (>= 840px): the account button with name and role. */
+function AccountMenu({ className }: { className?: string }) {
+  const { user } = useSession();
+  const [open, setOpen] = useState(false);
+  const btn = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  useDismiss(open, close, btn, menu);
+  if (!user) return null;
+  const role = ROLE_LABEL[user.role] ?? user.role;
+  return (
+    <div className={`staff-account ${className ?? ''}`}>
       <button
         ref={btn}
         type="button"
@@ -62,24 +97,53 @@ function AccountMenu() {
       </button>
       {open ? (
         <div ref={menu} id="account-menu" className="ui-popover staff-account__menu" role="group" aria-label="เมนูบัญชี">
-          <div className="ui-stack ui-stack--sm staff-account__body">
-            <p className="u-strong u-wrap-any">{user.displayName}</p>
-            <p className="u-small u-muted">{role} · {user.username}</p>
-            <Link to="/staff/password" className="ui-link-btn" onClick={() => setOpen(false)}>เปลี่ยนรหัสผ่าน</Link>
-            <Button
-              variant="secondary"
-              icon="logout"
-              loading={busy}
-              loadingLabel="กำลังออกจากระบบ…"
-              data-testid="logout"
-              onClick={async () => {
-                setBusy(true);
-                await logout();
-              }}
-            >
-              ออกจากระบบ
-            </Button>
+          <AccountBody onNavigate={close} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Narrow screens (< 840px): one "เมนู" button holds the page links and the account, so the header stays one row
+ * (brand · feature items · เมนู) instead of wrapping to three rows at 390px.
+ */
+function CompactMenu({ items, className }: { items: readonly NavItem[]; className?: string }) {
+  const { user } = useSession();
+  const [open, setOpen] = useState(false);
+  const btn = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  useDismiss(open, close, btn, panel);
+  if (!user) return null;
+  const current = items.find((i) => i.current);
+  return (
+    <div className={`staff-account ${className ?? ''}`}>
+      <button
+        ref={btn}
+        type="button"
+        className="ui-btn ui-btn--on-inverse"
+        aria-expanded={open}
+        aria-controls="staff-menu"
+        aria-label={current ? `เมนู · อยู่ที่ ${current.label}` : 'เมนู'}
+        data-testid="staff-menu-button"
+        onClick={() => setOpen((v) => !v)}
+      >
+        <Icon name="menu" />
+        <span className="staff-menu__label">เมนู</span>
+      </button>
+      {open ? (
+        <div ref={panel} id="staff-menu" className="ui-popover staff-menu" role="group" aria-label="เมนูร้าน">
+          <div className="ui-row staff-menu__head">
+            <p className="u-strong">เมนู</p>
+            <Button variant="secondary" icon="close" onClick={() => { close(); btn.current?.focus(); }} data-testid="staff-menu-close">ปิด</Button>
           </div>
+          <nav aria-label="เมนูร้าน" className="staff-menu__nav">
+            {items.map((n) => (
+              <Link key={n.to} to={n.to} className="ui-nav__link staff-menu__link" aria-current={n.current ? 'page' : undefined} onClick={close}>{n.label}</Link>
+            ))}
+          </nav>
+          <AccountBody onNavigate={close} />
         </div>
       ) : null}
     </div>
@@ -114,6 +178,10 @@ export function StaffShell({ route, children }: { route: RouteDef; children: Rea
 
   const active = STAFF_FEATURES.filter((f) => status === 'authenticated' && f.enabled(features));
   const ready = route.public || (status === 'authenticated' && (!user?.mustChangePassword || route.pattern === '/staff/password'));
+  const navItems: NavItem[] = [
+    ...NAV.filter((n) => !n.ownerOnly || user?.role === 'OWNER').map((n) => ({ to: n.to, label: n.label, current: n.match(loc.pathname) })),
+    ...active.flatMap((f) => f.navLinks ?? []).map((n) => ({ to: n.to, label: n.label, current: loc.pathname === n.to })),
+  ];
 
   let body: ReactNode;
   if (!ready) body = <div aria-busy="true" className="ui-stack"><p className="u-sr" role="status">กำลังตรวจสอบการเข้าสู่ระบบ…</p></div>;
@@ -132,18 +200,16 @@ export function StaffShell({ route, children }: { route: RouteDef; children: Rea
       <div className="ui-header__inner">
         <Link to="/staff" className="ui-brand"><Icon name="calendar" size={28} />{COPY.appName} · ร้าน</Link>
         {ready ? (
-          <nav aria-label="เมนูร้าน" className="ui-nav">
-            {NAV.filter((n) => !n.ownerOnly || user?.role === 'OWNER').map((n) => (
-              <Link key={n.to} to={n.to} className="ui-nav__link" aria-current={n.match(loc.pathname) ? 'page' : undefined}>{n.label}</Link>
-            ))}
-            {active.flatMap((f) => f.navLinks ?? []).map((n) => (
-              <Link key={n.to} to={n.to} className="ui-nav__link" aria-current={loc.pathname === n.to ? 'page' : undefined}>{n.label}</Link>
+          <nav aria-label="เมนูร้าน" className="ui-nav staff-wide-only">
+            {navItems.map((n) => (
+              <Link key={n.to} to={n.to} className="ui-nav__link" aria-current={n.current ? 'page' : undefined}>{n.label}</Link>
             ))}
           </nav>
         ) : null}
         <div className="ui-row staff-header__right">
           {ready ? active.map((f) => (f.HeaderItem ? <f.HeaderItem key={f.id} /> : null)) : null}
-          <AccountMenu />
+          <AccountMenu className="staff-wide-only" />
+          {ready ? <CompactMenu items={navItems} className="staff-narrow-only" /> : null}
         </div>
       </div>
     </header>

@@ -5,3 +5,22 @@
 .staff-account__name { max-inline-size: 20ch; }
 .staff-account__body { padding: var(--space-4); }
 @media (min-width: 600px) { .staff-account__menu { width: 280px; } }
+
+/* Header: links + account inline from 840px; below that one "เมนู" button holds them (one header row). */
+.staff-narrow-only { display: none; }
+@media (max-width: 839.98px) {
+  .staff-wide-only { display: none; }
+  .staff-narrow-only { display: block; }
+  .ui-header__inner { flex-wrap: nowrap; }
+  .ui-header__inner .ui-brand { min-width: 0; }
+}
+.staff-header__right { flex-wrap: nowrap; }
+.staff-menu { overflow-y: auto; justify-content: flex-start; }
+.staff-menu > * { flex: none; }
+.staff-menu__head { justify-content: space-between; padding: var(--space-3) var(--space-4) 0; }
+.staff-menu__nav { display: flex; flex-direction: column; padding: var(--space-2) var(--space-4); }
+.staff-menu__link { justify-content: flex-start; }
+@media (max-width: 359.98px) { .ui-header__inner .ui-brand { font-size: var(--font-size-md); } }
+@media (max-width: 359.98px) {
+  .staff-menu__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
