@@ -187,6 +187,67 @@ test.describe('customer booking', () => {
     await expect(page.getByTestId('week-next')).toHaveAttribute('aria-disabled', 'true');
   });
 
+  test('picker enforces opening hours, 1–4 h durations, the 30-min grid and the 30-min cleaning buffer', async ({ page }) => {
+    // Existing booking B 10:00–12:00 on Wed 16 Dec: B is cleaned until 12:30.
+    await apiPublicBooking(page.request, { roomId: 'B', date: '2026-12-16', start: '10:00', end: '12:00', ...customer() });
+    await page.goto('/book?date=2026-12-16');
+    await pick(page, 'room-option-B');
+    // Grid: only :00 and :30 starts exist, from 08:00; the last start that fits 1 h is 19:00.
+    await expect(page.getByTestId('start-option-0800')).toBeEnabled();
+    await expect(page.locator('[data-testid^="start-option-"]').first()).toHaveAttribute('data-testid', 'start-option-0800');
+    expect(await page.locator('[data-testid^="start-option-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')!.slice(-2)).every((m) => m === '00' || m === '30'))).toBe(true);
+    await expect(page.getByTestId('start-option-1930')).toBeDisabled(); // OUTSIDE_HOURS: 1 h would end after 20:00
+    await expect(page.getByTestId('start-option-1900')).toBeEnabled();
+    // Booked and cleaning slots are not startable.
+    await expect(page.getByTestId('start-option-1000')).toBeDisabled();
+    await expect(page.getByTestId('start-option-1200')).toBeDisabled(); // cleaning 12:00–12:30
+    await expect(page.getByTestId('start-option-1230')).toBeEnabled();
+    // Before an existing booking the duration stops so the cleaning buffer fits: 08:00 → at most 09:30 (1.5 h).
+    await pick(page, 'start-option-0800');
+    await expect(page.getByTestId('duration-option-60')).toBeEnabled();
+    await expect(page.getByTestId('duration-option-90')).toBeEnabled();
+    await expect(page.getByTestId('duration-option-120')).toBeDisabled();
+    // 1–4 h only, in 30-min steps.
+    await pick(page, 'start-option-1300');
+    const durations = await page.locator('[data-testid^="duration-option-"]').evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-testid')!.split('-').pop())));
+    expect(durations).toEqual([60, 90, 120, 150, 180, 210, 240]);
+    // 19:00 start: only 1 h fits before 20:00.
+    await pick(page, 'start-option-1900');
+    await expect(page.getByTestId('duration-option-60')).toBeEnabled();
+    await expect(page.getByTestId('duration-option-90')).toBeDisabled();
+    await page.getByTestId('duration-option-90').locator('xpath=..').click({ force: true });
+    await expect(page.getByTestId('duration-hint')).toBeVisible();
+    await expectNoSeriousA11y(page, '/book durations');
+
+    // A tampered URL cannot get around the rules: the server re-checks (outside hours, slot minute, buffer, length).
+    for (const [q, text] of [
+      ['room=C&date=2026-12-16&start=19:30&end=20:30', '08:00–20:00'],
+      ['room=C&date=2026-12-16&start=10:15&end=11:15', ':00 หรือ :30'],
+      ['room=C&date=2026-12-16&start=10:00&end=14:30', 'สูงสุด 4 ชั่วโมง'],
+      ['room=B&date=2026-12-16&start=12:00&end=13:00', 'ทำความสะอาด'],
+    ] as const) {
+      await page.goto(`/book/details?${q}`);
+      // The form shows first and is replaced once the fresh schedule says the selection is invalid.
+      await page.waitForLoadState('networkidle');
+      const invalid = page.getByTestId('selection-invalid');
+      await expect(invalid.or(page.getByTestId('field-customerName')).first(), q).toBeVisible();
+      if (await invalid.isVisible()) {
+        await expect(invalid, q).toContainText(text); // stopped before the form
+        continue;
+      }
+      await page.getByTestId('field-customerName').fill('คุณทดสอบ URL');
+      await page.getByTestId('field-phone').fill('0812345678');
+      await page.getByTestId('field-partySize').fill('2');
+      await page.getByTestId('submit-booking').click();
+      await expect(page.getByTestId('submit-error').or(page.getByTestId('slot-taken')).or(invalid).first(), q).toContainText(text);
+    }
+    const sched = await (await page.request.get('/api/public/schedule?date=2026-12-16')).json();
+    // Nothing was booked by the tampered URLs: only the setup booking (B 10:00–12:00) holds cells.
+    const booked = (sched.schedule.rooms as { roomId: string; cells: { start: string; state: string }[] }[])
+      .flatMap((r) => r.cells.filter((c) => c.state !== 'FREE').map((c) => `${r.roomId}${c.start}`));
+    expect(booked).toEqual(['B10:00', 'B10:30', 'B11:00', 'B11:30', 'B12:00']);
+  });
+
   test('SLOT_CONFLICT: two customers race for the same slot; the loser keeps the form and sees alternatives', async ({ browser, page }) => {
     const url = '/book/details?room=D&date=2026-12-16&start=13:00&end=14:00';
     const other = await browser.newContext({ locale: 'th-TH', timezoneId: 'Asia/Bangkok' });
