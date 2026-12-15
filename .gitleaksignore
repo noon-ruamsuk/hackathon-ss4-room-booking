@@ -9,3 +9,6 @@ tests/unit/server-helpers.test.ts:generic-api-key:31
 tests/integration/security.test.ts:generic-api-key:104
 tests/integration/security.test.ts:generic-api-key:158
 tests/integration/security.test.ts:generic-api-key:197
+# E2E-only dummy passwords for the throwaway wrangler dev database (tests/e2e/support/credentials.ts). Reviewed 16 Dec 2569.
+62e97458b7de32a23518354517a25b33b1e4d082:tests/e2e/support/credentials.ts:generic-api-key:2
+tests/e2e/support/credentials.ts:generic-api-key:2
