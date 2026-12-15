@@ -102,7 +102,7 @@ export const REASON_CODES = [
   'RELEASE_TOO_EARLY', 'ALREADY_STARTED', 'OUTCOME_UNKNOWN', 'SERVER_ERROR',
   // ส่วนเพิ่มจาก SA (7) — เหตุผลอยู่ในตารางถัดไป
   'INVALID_FIELD', 'OUTSIDE_CHECK_IN_WINDOW', 'NO_CHANGE', 'NOT_FOUND',
-  'UNAUTHENTICATED', 'RATE_LIMITED', 'IDEMPOTENCY_KEY_REUSED',
+  'UNAUTHENTICATED', 'FORBIDDEN', 'RATE_LIMITED', 'IDEMPOTENCY_KEY_REUSED',
 ] as const;
 export type ReasonCode = (typeof REASON_CODES)[number];
 export const CLIENT_ONLY_CODES = ['OUTCOME_UNKNOWN'] as const;  // server ไม่ส่งรหัสนี้
@@ -116,7 +116,8 @@ export const CLIENT_ONLY_CODES = ['OUTCOME_UNKNOWN'] as const;  // server ไม
 | `OUTSIDE_CHECK_IN_WINDOW` | เช็กอินก่อน `start − 30` หรือหลัง `end` (H18) | `RELEASE_TOO_EARLY` ใช้กับการปล่อยห้องเท่านั้น |
 | `NO_CHANGE` | เลื่อนไปห้อง/เวลาเดิมทุกค่า | ถ้าใช้ `INVALID_STATE` จะทำให้เข้าใจว่าสถานะรายการผิด |
 | `NOT_FOUND` | ไม่พบ booking หรือวันปิดที่จะลบ | – |
-| `UNAUTHENTICATED` | ไม่มี session, session หมดอายุ หรือ PIN ผิด | ต้องพาไปหน้า login |
+| `UNAUTHENTICATED` | ไม่มี session, session หมดอายุ หรือชื่อผู้ใช้/รหัสผ่านผิด | ต้องพาไปหน้า login |
+| `FORBIDDEN` | พนักงานเรียกงานที่เฉพาะเจ้าของทำได้ (อนุมัติ, วันปิด, จัดการบัญชี) | ใช้คำว่า "เฉพาะเจ้าของร้าน" |
 | `RATE_LIMITED` | ใส่ PIN ผิดเกิน 5 ครั้งใน 5 นาที | – |
 | `IDEMPOTENCY_KEY_REUSED` | ใช้ `Idempotency-Key` เดิมกับข้อมูลชุดใหม่ (IT02) | เป็นบั๊กของ client UI แสดงข้อความแบบเดียวกับ `SERVER_ERROR` ได้ |
 
@@ -157,7 +158,7 @@ export type Result<T> = { ok: true; value: T } | { ok: false; error: DomainError
 | REQUIRED_FIELD, INVALID_PHONE, INVALID_PARTY_SIZE, INVALID_FIELD | 400 |
 | CLOSED_SUNDAY, CLOSED_DATE, OUTSIDE_HOURS, DURATION_TOO_*, INVALID_SLOT_MINUTE, BEYOND_BOOKING_WINDOW, LEAD_TIME_TOO_SHORT, PAST_TIME, ALREADY_STARTED, RELEASE_TOO_EARLY, OUTSIDE_CHECK_IN_WINDOW, NO_CHANGE | 422 |
 | SLOT_CONFLICT, STALE_VERSION, INVALID_STATE, IDEMPOTENCY_KEY_REUSED | 409 |
-| UNAUTHENTICATED 401 · NOT_FOUND 404 · RATE_LIMITED 429 | |
+| UNAUTHENTICATED 401 · FORBIDDEN 403 · NOT_FOUND 404 · RATE_LIMITED 429 | |
 | SERVER_ERROR | 503 (SQLite busy, ให้ลองใหม่ด้วย key เดิม) / 500 |
 
 ## 2.3 Types และ config
@@ -181,7 +182,8 @@ export type Lifecycle = (typeof LIFECYCLES)[number];      // ฯลฯ สำห
 export type Channel = 'WEB' | 'STAFF';
 export type SlotKind = 'USE' | 'CLEANING';
 export type NoticeClass = 'NORMAL' | 'SHORT_NOTICE';
-export type Actor = { kind: 'CUSTOMER_WEB' } | { kind: 'STAFF'; staffId: string };
+export type StaffRole = 'OWNER' | 'STAFF';
+export type Actor = { kind: 'CUSTOMER_WEB' } | { kind: 'STAFF'; staffId: string; role: StaffRole };
 
 export interface BookingStatus { lifecycle: Lifecycle; approval: Approval; confirmation: Confirmation; arrival: Arrival }
 export interface Room { roomId: string; displayName: string; capacity: number | null; sortOrder: number }
@@ -376,11 +378,17 @@ CREATE TABLE rooms (
   sort_order INTEGER NOT NULL UNIQUE
 ) STRICT;
 
-CREATE TABLE staff (
-  staff_id TEXT PRIMARY KEY,
-  display_name TEXT NOT NULL,
-  shift TEXT NOT NULL CHECK (shift IN ('MORNING','AFTERNOON')),
-  is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1))
+CREATE TABLE staff (                        -- บัญชีสมาชิก (H9 ฉบับแก้ 15 ธ.ค.): เจ้าของ + พนักงาน
+  staff_id TEXT PRIMARY KEY,                -- เช่น 'u-owner', 'u-' + random
+  username TEXT NOT NULL UNIQUE COLLATE NOCASE CHECK (username GLOB '[a-z0-9._-]*' AND length(username) BETWEEN 3 AND 32),
+  display_name TEXT NOT NULL CHECK (length(trim(display_name)) BETWEEN 1 AND 60),
+  role TEXT NOT NULL CHECK (role IN ('OWNER','STAFF')),
+  password_hash TEXT NOT NULL,              -- Bun.password.hash (argon2id) ไม่เก็บรหัสจริง
+  must_change_password INTEGER NOT NULL DEFAULT 1 CHECK (must_change_password IN (0,1)),
+  is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
+  session_version INTEGER NOT NULL DEFAULT 1, -- เพิ่มเมื่อเปลี่ยนรหัสหรือปิดบัญชี ทำให้ cookie เก่าใช้ไม่ได้
+  created_at_utc TEXT NOT NULL,
+  updated_at_utc TEXT NOT NULL
 ) STRICT;
 
 CREATE TABLE bookings (
@@ -477,7 +485,7 @@ CREATE TABLE closed_date_events (           -- ประวัติการต
 | ข้อมูล | ค่า |
 |---|---|
 | rooms | A 4 · B 6 · C 8 · D 12 คน (H10) |
-| staff | `s-morning` "พนักงานกะเช้า" · `s-afternoon` "พนักงานกะบ่าย" |
+| staff | เจ้าของ 1 บัญชีจาก env `OWNER_USERNAME` + `OWNER_INITIAL_PASSWORD` (ถ้ามีบัญชีอยู่แล้วไม่ทับ) · โหมด demo (`SEED_DEMO_STAFF=1`) เพิ่ม `staff-morning` "พนักงานกะเช้า" และ `staff-afternoon` "พนักงานกะบ่าย" รหัสจาก env `DEMO_STAFF_PASSWORD` · ไม่มีรหัสใดอยู่ใน repo |
 | closed_dates | D+10 "วันหยุดพิเศษ (ตัวอย่าง)" + event CLOSED |
 
 | # | วัน ห้อง เวลา | source | สถานะ | ใช้สาธิต |
@@ -533,18 +541,35 @@ CREATE TABLE closed_date_events (           -- ประวัติการต
 - ข้อความเหตุผลของวันปิด (ส่งเฉพาะ `closedBy`)
 - `SLOT_CONFLICT.details` ส่งเฉพาะ `conflictingSlots`
 
-**Auth (H9)**
+**ระบบสมาชิก (H9 ฉบับแก้ 15 ธ.ค.: แยกบัญชีเจ้าของกับพนักงาน)**
+
+ลูกค้ายังจองได้โดยไม่ต้องสมัคร ระบบสมาชิกมีเฉพาะฝั่งร้าน
+
+| สิทธิ์ | STAFF | OWNER |
+|---|---|---|
+| ดูตาราง คิว รายละเอียด, สร้าง/เลื่อน/ยกเลิก, บันทึกยืนยัน, เช็กอิน, ปล่อยห้อง | ✓ | ✓ |
+| อนุมัติ/ไม่อนุมัติรายการเกิน 30 วัน (BR09, FR11) | – (ได้ `FORBIDDEN`) | ✓ |
+| ตั้ง/ลบวันปิดพิเศษ (Q06) | – | ✓ |
+| จัดการบัญชีพนักงาน: เพิ่ม, ปิดใช้งาน, ตั้งรหัสชั่วคราวใหม่ | – | ✓ |
+| เปลี่ยนรหัสผ่านของตัวเอง | ✓ | ✓ |
+
+เพิ่ม `FORBIDDEN` (HTTP 403) ใน `REASON_CODES` และ `allowedActions` คืน `{ allowed:false, reason:'FORBIDDEN' }` ให้ปุ่มของพนักงานบอกว่า "เฉพาะเจ้าของ"
 
 | Method Path | Request | Response |
 |---|---|---|
-| `GET /api/staff/roster` | – | `{ serverNow, staff:[{staffId, displayName, shift}] }` |
-| `POST /api/staff/session` | `{ staffId, pin }` | `204` + cookie · ผิดได้ `UNAUTHENTICATED` · เกิน 5 ครั้ง/5 นาที/IP ได้ `RATE_LIMITED` |
-| `GET /api/staff/session` / `DELETE` | – | `{ serverNow, staff }` / `204` |
+| `POST /api/staff/session` | `{ username, password }` | `200 { serverNow, user:{staffId, username, displayName, role, mustChangePassword} }` + cookie · ผิดได้ `UNAUTHENTICATED` (ข้อความเดียวกันทั้งชื่อผิดและรหัสผิด) · เกิน 5 ครั้ง/5 นาที ต่อ IP+username ได้ `RATE_LIMITED` |
+| `GET /api/staff/session` / `DELETE` | – | `{ serverNow, user }` / `204` |
+| `POST /api/staff/me/password` | `{ currentPassword, newPassword }` | `204` · รหัสใหม่ยาว ≥ 10 ตัว · `session_version + 1` แล้วออก cookie ใหม่ |
+| `GET /api/staff/users` (OWNER) | – | `{ serverNow, users:[{staffId, username, displayName, role, isActive}] }` |
+| `POST /api/staff/users` (OWNER) | `{ username, displayName, temporaryPassword }` | `201` · role เป็น STAFF เสมอ · `must_change_password = 1` |
+| `PATCH /api/staff/users/:id` (OWNER) | `{ displayName?, isActive?, temporaryPassword? }` | `200` · ปิดบัญชีตัวเองไม่ได้ (`INVALID_STATE`) |
 
-- PIN จาก env `STAFF_PIN` ตรวจด้วย `timingSafeEqual` บน sha256 ของทั้งสองฝั่ง
-- cookie: `setSignedCookie(c, 'rb_staff_session', `${staffId}.${expEpoch}`, SESSION_SECRET, { httpOnly:true, sameSite:'Strict', secure:isProd, path:'/', maxAge:43200 })`
-- ตอนอ่าน `getSignedCookie` ที่คืน `false`/`undefined` ได้ 401 และตรวจ `exp` กับ `is_active`
-- `SESSION_SECRET` บังคับใน prod ตอน dev สุ่มใหม่ทุกครั้งที่เปิด server
+- เก็บรหัสด้วย `Bun.password.hash(pw, 'argon2id')` ตรวจด้วย `Bun.password.verify` ถ้าไม่พบ username ให้ verify กับ hash หลอกด้วย เพื่อให้เวลาตอบเท่ากัน
+- cookie: `setSignedCookie(c, 'rb_staff_session', `${staffId}.${sessionVersion}.${expEpoch}`, SESSION_SECRET, { httpOnly:true, sameSite:'Strict', secure:isProd, path:'/', maxAge:43200 })` ตอนอ่านตรวจลายเซ็น, `exp`, `is_active` และ `session_version` ตรงกับ DB
+- middleware `requireRole('OWNER')` ครอบ route ของเจ้าของ ฝั่ง service ตรวจ role ซ้ำอีกชั้น (actor มี `role`)
+- บัญชีที่ `must_change_password = 1` ใช้ได้แค่ `/me/password` และ `DELETE session` จนกว่าจะเปลี่ยนรหัส
+- `SESSION_SECRET` บังคับใน prod (ไม่มีแล้ว server ไม่ยอมเปิด) ตอน dev สุ่มใหม่ทุกครั้งที่เปิด server
+- ไม่มีรหัสใดใน repo มีแค่ `.env.example` ที่เป็นค่าว่าง
 - route แก้ไขต้องมี `Content-Type: application/json` (ไม่งั้น 415)
 - `/api/staff/*` ใส่ `Cache-Control: no-store`
 
