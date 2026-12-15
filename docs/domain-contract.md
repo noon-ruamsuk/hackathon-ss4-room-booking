@@ -538,6 +538,8 @@ CREATE TABLE closed_date_events (           -- ประวัติการต
 **Idempotency:**
 - `Idempotency-Key` (UUID) บังคับใน `POST /api/public/bookings` และ `POST /api/staff/bookings` ใส่หรือไม่ก็ได้ใน route แก้ไขอื่น
 - ส่งแล้วไม่ได้คำตอบ (timeout หรือเครือข่าย) client ตั้ง `OUTCOME_UNKNOWN` แล้วส่งซ้ำด้วย key เดิมได้ไม่เกิน 2 ครั้ง server คืนผลเดิมพร้อม `replayed: true`
+- รูปแบบ key: `^[A-Za-z0-9_-]{16,64}$` (UUID ผ่าน) · ไม่ตรงได้ 400 `INVALID_FIELD` (`details.reason`: `IDEMPOTENCY_KEY_REQUIRED` ใน route ที่บังคับ, `IDEMPOTENCY_KEY_INVALID` ใน route ที่ไม่บังคับ)
+- route แก้ไขของพนักงาน (cancel, reschedule, confirmation, check-in, release, approval) เก็บ key ต่อ `พนักงาน + operation + bookingId` พร้อม hash ของ body และ eventId ใน transaction เดียวกับการแก้ไข · ส่งซ้ำด้วย key และ body เดิมได้คำตอบแรก (booking ปัจจุบัน, event เดิม, noticeClass เดิม, `replayed: true`) แทน `STALE_VERSION` · key เดิมกับ body ใหม่ได้ `IDEMPOTENCY_KEY_REUSED` · ถ้าการแก้ไขล้ม (rollback) key ไม่ถูกเก็บ ส่งใหม่ด้วย key เดิมได้ (migration 4: `booking_requests.event_id`)
 
 **H15:** middleware เก็บ `c.var.receivedAt = clock.now()` ทันทีที่รับคำขอ service ใช้ค่านี้เป็นทั้ง `now` ของกฎทุกข้อและ `requested_at_utc` ส่วน `recorded_at_utc` คือเวลาตอน commit
 
@@ -546,18 +548,18 @@ CREATE TABLE closed_date_events (           -- ประวัติการต
 | Method Path | Request | Response 2xx |
 |---|---|---|
 | `GET /api/public/meta` | – | `{ serverNow, today, timeZone, rules:{...ตัวเลขจาก config}, rooms:[{roomId,displayName,capacity}], assumptionIds, shopContact:{phone,line,isSample}, payment:{onSite:true, deposit:false} }` |
-| `GET /api/public/schedule?date=` | – | `{ serverNow, schedule: ScheduleSnapshot(PUBLIC) }` |
+| `GET /api/public/schedule?date=` | – | `{ serverNow, schedule: ScheduleSnapshot(PUBLIC), closedLabel: string \| null }` · `closedLabel` = ข้อความวันปิดพิเศษที่เจ้าของเขียน (null ในวันเปิดและวันอาทิตย์) |
 | `POST /api/public/bookings` | `{ roomId, date, start, end, customerName, phone, partySize, lineContact?, notes? }` field อื่นได้ `INVALID_FIELD` | `201 { serverNow, booking: PublicBookingView, capacityWarning, replayed }` |
 | `GET /api/public/bookings/:publicRef` (ทางเลือก) | – | `{ serverNow, booking: PublicBookingView }` |
 | `POST /api/public/bookings/lookup` (หน้า `/status`) | `{ publicRef, phoneLast4 }` · `publicRef` ไม่สนตัวพิมพ์ ตัดช่องว่างและ `-` · `phoneLast4` ตัวเลข 4 หลัก (ผิดรูปได้ `INVALID_FIELD`) | `{ serverNow, booking: PublicBookingView }` · รหัสหรือเบอร์ไม่ตรงได้ `NOT_FOUND` แบบเดียวกัน (ไม่บอกว่ารหัสมีอยู่) · เกิน 10 ครั้ง/10 นาที ต่อ IP ได้ `RATE_LIMITED` (`SECURITY_RULES.publicLookup`) |
 
-`PublicBookingView = { publicRef, roomId, roomName, date, start, end, partySize, customerNameMasked, status:{lifecycle, approval, confirmation} }`
+`PublicBookingView = { publicRef, roomId, roomName, date, start, end, partySize, customerNameMasked, status:{lifecycle, approval, confirmation, arrival} }` · `arrival` ให้หน้า `/status` บอก "มาถึงแล้ว" ได้ (เฉพาะการจองของผู้ถาม ซึ่งยืนยันด้วยรหัส + เบอร์ 4 ตัวท้ายแล้ว)
 
 ห้ามออกจาก `/api/public/*`:
 - bookingId และ publicRef ของรายอื่น
 - ชื่อ, เบอร์, LINE, หมายเหตุ, จำนวนคน, source, สถานะ 4 มิติของรายอื่น (PENDING แสดงเป็น BOOKED)
 - createdBy และชื่อพนักงาน, event ทั้งหมด
-- ข้อความเหตุผลของวันปิด (ส่งเฉพาะ `closedBy`)
+- ข้อความเหตุผลของวันปิดใน `schedule` (ส่งเฉพาะ `closedBy`) · ข้อความที่ลูกค้าเห็นได้แยกเป็น `closedLabel` (เปลี่ยน 16 ธ.ค.: หน้าจองต้องบอกเหตุผล ฟอร์มวันปิดบอกเจ้าของว่า "ลูกค้าเห็นข้อความนี้")
 - `SLOT_CONFLICT.details` ส่งเฉพาะ `conflictingSlots`
 
 **ระบบสมาชิก (H9 ฉบับแก้ 15 ธ.ค.: แยกบัญชีเจ้าของกับพนักงาน)**
@@ -578,7 +580,7 @@ CREATE TABLE closed_date_events (           -- ประวัติการต
 |---|---|---|
 | `POST /api/staff/session` | `{ username, password }` | `200 { serverNow, user:{staffId, username, displayName, role, mustChangePassword} }` + cookie · ผิดได้ `UNAUTHENTICATED` (ข้อความเดียวกันทั้งชื่อผิดและรหัสผิด) · เกิน 5 ครั้ง/5 นาที ต่อ IP+username ได้ `RATE_LIMITED` |
 | `GET /api/staff/session` / `DELETE` | – | `{ serverNow, user }` / `204` |
-| `POST /api/staff/me/password` | `{ currentPassword, newPassword }` | `204` · รหัสใหม่ยาว ≥ 10 ตัว · `session_version + 1` แล้วออก cookie ใหม่ |
+| `POST /api/staff/me/password` | `{ currentPassword, newPassword }` | `204` · รหัสใหม่ยาว ≥ 12 ตัว (`SECURITY_RULES.passwordMinLength`, ฟอร์มใช้ค่าเดียวกัน) · ไม่ผ่านได้ `INVALID_FIELD` + `fieldErrors.newPassword` + `details.reason: PasswordRejectReason` · `session_version + 1` แล้วออก cookie ใหม่ |
 | `GET /api/staff/users` (OWNER) | – | `{ serverNow, users:[{staffId, username, displayName, role, isActive}] }` |
 | `POST /api/staff/users` (OWNER) | `{ username, displayName, temporaryPassword }` | `201` · role เป็น STAFF เสมอ · `must_change_password = 1` · username ซ้ำได้ `INVALID_FIELD` + `fieldErrors.username` และ `details.reason: 'TAKEN'` (UI: "ชื่อผู้ใช้นี้มีอยู่แล้ว") |
 | `PATCH /api/staff/users/:id` (OWNER) | `{ displayName?, isActive?, temporaryPassword? }` | `200` · ปิดบัญชีตัวเองไม่ได้ (`INVALID_STATE`) |
@@ -597,7 +599,7 @@ CREATE TABLE closed_date_events (           -- ประวัติการต
 | Method Path | Request | หมายเหตุ |
 |---|---|---|
 | `GET /api/staff/schedule?date=` (getSchedule) | – | `{ serverNow, schedule: ScheduleSnapshot(STAFF), closed:{date,reason}\|null, bookings:[StaffBookingView], counts:{callQueue, approvalQueue, notificationsUnread, notificationsUnreadCapped} }` · 2 ค่าหลังมาจาก §2.9.5 |
-| `GET /api/staff/queues` (getWorkQueues) | – | `{ serverNow, callQueue:[StaffBookingView & {releasable}], approvalQueue:[StaffBookingView & {overdue, businessMinutesWaiting}] }` |
+| `GET /api/staff/queues` (getWorkQueues) | – | `{ serverNow, callQueue:[StaffBookingView & {releasable}], approvalQueue:[StaffBookingView & {overdue, businessMinutesWaiting, allowedActions}] }` · `allowedActions` คิดตามผู้เรียกด้วย serverNow (STAFF ได้ `approve: {allowed:false, reason:'FORBIDDEN'}`) |
 | `GET /api/staff/bookings/:id` (getBookingDetail) | – | `{ serverNow, booking, events, allowedActions }` |
 | `POST /api/staff/bookings` | draft + `source` | เกิน 30 วันได้ PENDING (H17) |
 | `POST …/:id/approval` | `{ expectedVersion, decision }` | หลังเวลาเริ่มได้ `ALREADY_STARTED` (H17) |
@@ -901,6 +903,9 @@ SELECT COUNT(*) FROM (
 | `GET /api/staff/push/subscriptions` | – | `{ serverNow, devices:[{subscriptionId, uaLabel, createdAt, lastSuccessAt, failureCount, isThisDevice}] }` เฉพาะของตัวเอง (`isThisDevice` เทียบกับ query `endpoint` ถ้าส่งมา) |
 | `POST /api/staff/push/subscriptions` | `{ endpoint, keys:{p256dh, auth}, expirationTime?, uaLabel? }` (รูปเดียวกับ `PushSubscription.toJSON()`) | `201 { serverNow, subscriptionId }` · endpoint เดิมทับเป็นของบัญชีนี้ (เครื่องเปลี่ยนคนใช้) · เกิน 5 เครื่องต่อบัญชี ลบเครื่องที่สำเร็จล่าสุดเก่าที่สุด |
 | `DELETE /api/staff/push/subscriptions` | `{ endpoint }` | `204` · endpoint ของบัญชีอื่นหรือไม่มีได้ `NOT_FOUND` |
+| `DELETE /api/staff/push/subscriptions/:subscriptionId` | – | `204` · เลิกใช้เครื่องอื่นของตัวเอง (เช่น มือถือที่หาย) จากหน้าตั้งค่า · id ของบัญชีอื่นหรือไม่มีได้ `NOT_FOUND` |
+| `GET /api/staff/notifications/preferences` | – | `{ serverNow, preferences: Record<NotificationType, boolean>, available: Record<NotificationType, boolean> }` · ค่าเริ่มเปิดทุกชนิด · ชนิดของเจ้าของเท่านั้นเป็น false ทั้งสองค่าสำหรับ STAFF |
+| `PUT /api/staff/notifications/preferences` | `{ type, enabled }` | `200` รูปเดียวกับ GET · เก็บต่อพนักงาน (migration 4: `push_preferences`) · ชนิดที่บัญชีนี้ไม่ได้รับได้ `FORBIDDEN` · ใช้กรองเฉพาะ Web Push (drain ข้ามเครื่องของคนที่ปิดชนิดนั้น) กระดิ่งยังแสดงทุกรายการ |
 | `POST /api/staff/push/test` | `{}` | `200 { serverNow, results:[{subscriptionId, uaLabel, outcome:'SENT'\|'GONE'\|'FAILED', status}] }` ส่งเฉพาะเครื่องของคนกด รอผลจริง (ไม่ใช้ waitUntil) · กดถี่กว่า 1 ครั้ง/30 วินาที ได้ `RATE_LIMITED` · ไม่มีเครื่องได้ `results: []` |
 
 ```ts
