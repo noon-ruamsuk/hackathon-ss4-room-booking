@@ -1,7 +1,6 @@
 // App: providers + route matching + shells. Layout and wiring only.
 import { Suspense, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { ToastProvider } from '../ui/index.ts';
-import { isMockMode } from './api-client/index.ts';
 import { STAFF_FEATURES } from './features/index.ts';
 import { ParamsContext, focusPageTitle, matchPath, navigate, useDocumentTitle, useLocation, type Params } from './router.tsx';
 import { NOT_FOUND_ROUTE, ROUTES, type RouteDef } from './routes.tsx';
@@ -71,7 +70,6 @@ export function App() {
   return (
     <SessionProvider>
       <ToastProvider>
-        {import.meta.env.DEV && isMockMode() ? <p className="ui-dev-flag" data-testid="mock-flag">โหมดจำลอง API (dev เท่านั้น) · ข้อมูลไม่ใช่ของจริง</p> : null}
         {route.area === 'staff' ? <StaffShell route={route}>{page}</StaffShell> : <CustomerShell>{page}</CustomerShell>}
       </ToastProvider>
     </SessionProvider>

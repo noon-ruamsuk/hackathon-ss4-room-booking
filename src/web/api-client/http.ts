@@ -3,8 +3,7 @@
 // - Mutations without a response (network drop / timeout) become the client-only OUTCOME_UNKNOWN; the caller
 //   resends with the SAME Idempotency-Key.
 // - 401 on a staff route (other than login) emits an "unauthenticated" event for the session layer.
-// - DEV ONLY: a mock transport can stand in for the server (see ./mock). It is behind import.meta.env.DEV,
-//   which Vite replaces with `false` in production, so the mock code is not in the production bundle.
+// - There is no mock transport: dev runs against the real Worker (`bun run dev`), E2E against `wrangler dev`.
 import { isReasonCode, type ReasonCode } from '../../domain/index.ts';
 import type { ApiError } from '../../contracts/api-types.ts';
 
@@ -28,28 +27,7 @@ export type ApiResult<T> = ApiOk<T> | ApiFail;
 
 const TIMEOUT_MS = 15_000;
 
-let transportPromise: Promise<Transport> | null = null;
-let mockActive = false;
-
-if (import.meta.env.DEV) {
-  const q = new URLSearchParams(window.location.search).get('mock');
-  if (q === '1') window.localStorage.setItem('ss4.apiMock', '1');
-  if (q === '0') window.localStorage.removeItem('ss4.apiMock');
-  const wanted = window.localStorage.getItem('ss4.apiMock') === '1' || import.meta.env['VITE_API_MOCK'] === '1';
-  if (wanted) {
-    mockActive = true;
-    transportPromise = import('./mock/index.ts').then((m) => m.mockTransport);
-  }
-}
-
-/** True only in `vite` dev with the mock switched on (?mock=1). Always false in production builds. */
-export function isMockMode(): boolean {
-  return mockActive;
-}
-
-async function transport(): Promise<Transport> {
-  return transportPromise ?? Promise.resolve((req: Request) => fetch(req));
-}
+const transport: Transport = (req) => fetch(req);
 
 type Listener = () => void;
 const unauthListeners = new Set<Listener>();
@@ -85,7 +63,7 @@ export async function request<T>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DEL
   const mutating = method !== 'GET';
   let res: Response;
   try {
-    res = await (await transport())(req);
+    res = await transport(req);
   } catch (e) {
     if (opts.signal?.aborted) throw e;
     // No response: for a mutation we do not know whether the server committed it.

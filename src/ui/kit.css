@@ -409,12 +409,4 @@
 @keyframes ui-flash { 0%, 40% { outline: 4px solid var(--color-feedback-warning-border); outline-offset: 2px; } 100% { outline: 4px solid transparent; outline-offset: 2px; } }
 @media (prefers-reduced-motion: reduce) { .ui-flash, .ui-toast, .ui-dialog[open] { animation: none; } }
 
-/* ---------- Mock-mode flag (dev only) ---------- */
-.ui-dev-flag {
-  display: block; margin: 0; text-align: center; border-radius: 0; border-width: 0 0 2px;
-  background: var(--color-feedback-warning-bg); color: var(--color-feedback-warning-fg);
-  border: 2px dashed var(--color-feedback-warning-border); border-radius: var(--radius-control);
-  padding: var(--space-1) var(--space-2); font-size: var(--font-size-sm); font-weight: var(--font-weight-bold);
-  pointer-events: none;
-}
 .ui-tile__sub svg, .ui-row-inline svg { display: inline-block; vertical-align: -2px; }
