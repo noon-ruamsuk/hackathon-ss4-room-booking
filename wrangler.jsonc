@@ -27,9 +27,10 @@
     "SEED_DEMO_STAFF": "0"
   },
 
-  // Secrets that must exist (typed by `wrangler types`, warned about by `wrangler dev`).
-  // Optional secrets (VAPID_*, DEMO_STAFF_PASSWORD, SEED_NOW) are typed in src/api/env.ts.
-  "secrets": { "required": ["SESSION_SECRET", "OWNER_USERNAME", "OWNER_INITIAL_PASSWORD"] },
+  // Secrets: SESSION_SECRET, OWNER_USERNAME, OWNER_INITIAL_PASSWORD (required: the API fails without
+  // SESSION_SECRET and no owner account is made without the other two) and VAPID_*, DEMO_STAFF_PASSWORD, SEED_NOW (optional, typed in src/store/env.ts).
+  // There is deliberately no "secrets" block: with one, `wrangler dev` (4.x) loads ONLY the listed keys from
+  // .dev.vars / --env-file and silently drops the optional ones, so push and demo staff never worked locally.
 
   "observability": { "enabled": true }
 
