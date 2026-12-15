@@ -83,13 +83,14 @@ tests/unit | tests/integration  [software]      tests/e2e  [qa]
 tsconfig แยกเป็นสองไฟล์ ทั้งสองไฟล์มี `noEmit`, `allowImportingTsExtensions`, `erasableSyntaxOnly`, `verbatimModuleSyntax`
 - `tsconfig.server.json`: `module: esnext`, `moduleResolution: bundler`, types จาก `wrangler types` (ไฟล์ `worker-configuration.d.ts`)
 - `tsconfig.web.json`: bundler + `react-jsx` + DOM
+- `tsconfig.tools.json` (เพิ่มในขั้น phase 1): `scripts/`, ไฟล์ config และ `tests/e2e`, `tests/tools` ที่ใช้ type ของ Node แยกจาก type ของ workerd เพื่อไม่ให้ชนกัน
 
 package.json scripts (เรียกด้วย `bun run <ชื่อ>`):
 
 ```json
 {
   "dev": "concurrently -k -n api,web \"wrangler dev --port 8787\" \"vite\"",
-  "typecheck": "wrangler types && tsc -p tsconfig.server.json && tsc -p tsconfig.web.json",
+  "typecheck": "wrangler types --strict-vars=false && tsc -p tsconfig.server.json && tsc -p tsconfig.web.json && tsc -p tsconfig.tools.json",
   "build": "bun run typecheck && vite build",
   "preview": "bun run build && wrangler dev",
   "test": "vitest run",
@@ -548,6 +549,7 @@ CREATE TABLE closed_date_events (           -- ประวัติการต
 | `GET /api/public/schedule?date=` | – | `{ serverNow, schedule: ScheduleSnapshot(PUBLIC) }` |
 | `POST /api/public/bookings` | `{ roomId, date, start, end, customerName, phone, partySize, lineContact?, notes? }` field อื่นได้ `INVALID_FIELD` | `201 { serverNow, booking: PublicBookingView, capacityWarning, replayed }` |
 | `GET /api/public/bookings/:publicRef` (ทางเลือก) | – | `{ serverNow, booking: PublicBookingView }` |
+| `POST /api/public/bookings/lookup` (หน้า `/status`) | `{ publicRef, phoneLast4 }` · `publicRef` ไม่สนตัวพิมพ์ ตัดช่องว่างและ `-` · `phoneLast4` ตัวเลข 4 หลัก (ผิดรูปได้ `INVALID_FIELD`) | `{ serverNow, booking: PublicBookingView }` · รหัสหรือเบอร์ไม่ตรงได้ `NOT_FOUND` แบบเดียวกัน (ไม่บอกว่ารหัสมีอยู่) · เกิน 10 ครั้ง/10 นาที ต่อ IP ได้ `RATE_LIMITED` (`SECURITY_RULES.publicLookup`) |
 
 `PublicBookingView = { publicRef, roomId, roomName, date, start, end, partySize, customerNameMasked, status:{lifecycle, approval, confirmation} }`
 
@@ -1195,3 +1197,19 @@ Playwright ตรวจไม่ได้ว่า OS แสดงแจ้ง�
    - **R-N7 allowlist ของ push host** รายชื่อ host ใน §2.9.5 ยังไม่ได้ยืนยันครบทุกเบราว์เซอร์ (โดยเฉพาะ Edge) ถ้าเครื่องจริง subscribe แล้วได้ `INVALID_FIELD` ให้ดู host แล้วเพิ่มใน config
    - **R-N8 (ปิดแล้ว 15 ธ.ค.)** ใช้ `>= 120` ใน §2.4 ให้ตรงกับตัวอย่าง H7 ใน traceability
    - **R-N9 รายการที่เลื่อนจนกลับมา PENDING** `isApprovalOverdue` นับจาก `createdAt` รายการเก่าที่ถูกเลื่อนจนเป็น PENDING จะ overdue ทันที ถ้าต้องการนับจากเวลาที่เข้า PENDING ต้องเพิ่ม `pending_since_utc` (ยังไม่ทำ)
+9. **การตัดสินในขั้น phase 1 (software, 15 ธ.ค.)** โค้ดอยู่ใน `src/domain`, `src/contracts/api-types.ts`, test ใน `tests/unit`
+   - **เวอร์ชันจริง (`bun pm view`, 15 ธ.ค.):** typescript 7.0.2 (เวอร์ชัน stable ล่าสุด ไม่ใช่ 6) · wrangler 4.173.1 · vite 8.4.4 · vitest 5.1.2 · `@cloudflare/vitest-plugin` 1.11.3 (ชื่อใหม่ของ `@cloudflare/vitest-pool-workers` ใช้ `cloudflareTest()` เป็น Vite plugin และ `exports.default.fetch()` จาก `cloudflare:workers` แทน `SELF`) · `@vitejs/plugin-react` 6.3.1 · concurrently 10.1.0 · ที่เหลือตรงกับ §2.0
+   - **unit test รันใน Node ส่วน integration รันใน workerd** domain เป็นฟังก์ชันล้วนจึงไม่ต้องใช้ workerd ทั้งสองชุดยังรันด้วย `vitest run` คำสั่งเดียว (vitest projects)
+   - **`toIso` เก็บวินาที** (`YYYY-MM-DDTHH:MM:SSZ`) เพราะ `serverNow` ต้องมีวินาที UI จึงตัดสิน lead time 1 ชม. ตรงกับ server (13:00:30 จอง 14:00 ได้ `LEAD_TIME_TOO_SHORT`) ค่าของช่องเวลาใน DB ยังลงท้าย `:00Z` เสมอ
+   - **เวลาแบบ `HH:MM:SS`** ถือว่ารูปถูก วินาทีไม่ใช่ 0 ได้ `INVALID_SLOT_MINUTE` (V-SL3) รูปผิดอื่น ๆ ได้ `INVALID_FIELD`
+   - **`getEndOptions` รัน DAY และ START checks ด้วย** reason ของทุก end จึงเท่ากับ code ของ `validateBookingRequest` เสมอ (test เทียบครบ 12,600 คู่) · วันปิดพิเศษฝั่ง UI อ่านจาก `schedule.closedBy`
+   - **`FieldName` เพิ่มชื่อต่อท้าย** (`source`, `decision`, `username`, `publicRef`, `phoneLast4`, `endpoint` ฯลฯ) ลำดับ 10 ชื่อแรกคงเดิม · key ที่ route ไม่รับได้ `INVALID_FIELD` + `details.unknownFields` (ไม่มีใน `fieldErrors`)
+   - **config เพิ่ม `approvalRequiredBeyondDays: 30`** แยกจาก `webMaxAdvanceDays` เพราะเป็นคนละกฎ (BR09 กับ BR08) แม้ค่าเท่ากัน · เพิ่ม `NOTIFICATION_RULES` และ `SECURITY_RULES` (rate limit, ความยาวรหัสผ่าน, ความยาว publicRef)
+   - **ยกเลิกโดยไม่เลือกเหตุผลได้ `REQUIRED_FIELD`** (H6) · `checkRelease`/`checkApproval` ตรวจ `reasonCode`/`decision` ต่อจากเงื่อนไขสถานะและเวลา
+   - **`allowedActions.approve` ตรวจ `FORBIDDEN` ก่อนสถานะ** ให้ตรงกับ `requireRole('OWNER')` ที่ทำงานก่อนโหลดรายการ
+   - **`isApprovalOverdue` ต้องเป็น ACTIVE + PENDING ด้วย** รายการที่อนุมัติแล้วไม่ overdue
+   - **`nextSweepAt` ก่อน 06:00 ตั้งเป็น 06:00 ของวันนี้** (ข้อความ §2.9.6 เขียนว่า "วันถัดไป" ซึ่งจะข้ามรอบเช้าของวันนี้)
+   - **`BOOKING_CHANGED_BY_OTHER` นับว่า "วันนี้"** เมื่อวันก่อนหรือหลังเปลี่ยนเป็นวันนี้ (เลื่อนออกจากวันนี้ก็แจ้ง)
+   - **ค้างให้ Lead ตัดสิน:** คิวโทรตามใช้ `localDate ≤ today` ตาม §2.4 แต่ traceability G10 บอกว่ารายการเมื่อวานหายจากคิวหลังเที่ยงคืน โค้ดทำตาม §2.4 (รายการเมื่อวานยังอยู่ในคิว) ถ้าต้องการแบบ G10 ให้เปลี่ยนเป็น `localDate = today` บรรทัดเดียวใน `queues.ts`
+   - **endpoint ใหม่ `POST /api/public/bookings/lookup`** (ดู §2.6) สำหรับหน้า `/status` ของ ux-flows
+   - §2.2 เขียนว่าส่วนเพิ่มจาก SA มี 7 รหัส แต่รายการจริงมี 8 (รวม `FORBIDDEN`) รวมทั้งหมด 27 รหัส
