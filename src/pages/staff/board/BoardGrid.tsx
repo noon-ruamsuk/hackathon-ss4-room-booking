@@ -23,8 +23,13 @@ export function boardStatusOf(b: StaffBookingView, serverNow: string, closed: bo
   return base;
 }
 
-export function blockAriaLabel(b: StaffBookingView, status: StatusKey): string {
-  return `${b.customerName} ${b.roomName} ${ariaTimeRange(b.start, b.end)} ${STATUS_PRESENTATION[status].label} ${b.partySize} คน ช่องทาง${SOURCE_LABEL[b.source] ?? b.source}`;
+/**
+ * What a block says only to screen readers, after its visible lines (time, full name, people · source). The
+ * accessible name therefore contains the visible text (WCAG 2.5.3 Label in Name) and still has the room, the
+ * spoken time and the status, which the block shows only by position and colour.
+ */
+export function blockSrTail(b: StaffBookingView, status: StatusKey): string {
+  return ` · ${b.roomName} ${ariaTimeRange(b.start, b.end)} · ${STATUS_PRESENTATION[status].label}`;
 }
 
 interface Run {
@@ -107,12 +112,12 @@ export function BoardGrid({ data, highlightId }: { data: StaffScheduleResponse; 
                 style={{ gridRow: row, gridColumn: gc }}
                 data-tone={p.tone}
                 data-testid={`board-block-${b.bookingId}`}
-                aria-label={blockAriaLabel(b, status)}
                 onClick={() => navigate(detailHref(b), { keepFocus: true })}
               >
                 <span className="sb-block__line"><Icon name={p.icon} size={14} />{b.start}–{b.end}</span>
                 <span className="sb-block__line sb-block__name">{b.customerName}</span>
                 <span className="sb-block__line">{b.partySize} คน · {SOURCE_LABEL[b.source] ?? b.source}</span>
+                <span className="u-sr">{blockSrTail(b, status)}</span>
               </button>
             );
           }),

@@ -5,7 +5,6 @@ import './shell.css';
 import { Button, Icon, OfflineBanner, PageTitle } from '../../ui/index.ts';
 import { COPY, ROLE_LABEL } from '../copy/messages.th.ts';
 import { STAFF_FEATURES } from '../features/index.ts';
-import { truncate } from '../format.ts';
 import { Link, navigate, useLocation } from '../router.tsx';
 import type { RouteDef } from '../routes.tsx';
 import { useOnline } from '../state/resource.ts';
@@ -87,12 +86,13 @@ function AccountMenu({ className }: { className?: string }) {
         className="ui-btn ui-btn--on-inverse staff-account__btn"
         aria-expanded={open}
         aria-controls="account-menu"
-        aria-label={`บัญชี ${user.displayName} · ${role}`}
         data-testid="account-menu-button"
         onClick={() => setOpen((v) => !v)}
       >
         <Icon name="user" />
-        <span className="u-ellipsis staff-account__name">{truncate(user.displayName, 20)}</span>
+        <span className="u-sr">บัญชี </span>
+        {/* Full name in the DOM, cut with "…" by CSS (20ch): the accessible name contains the visible text. */}
+        <span className="u-ellipsis staff-account__name">{user.displayName}</span>
         <span className="u-nowrap">· {role}</span>
       </button>
       {open ? (
