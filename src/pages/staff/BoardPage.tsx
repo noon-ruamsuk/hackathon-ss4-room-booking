@@ -150,7 +150,8 @@ function Board({ date, setDate, detailId }: { date: LocalDate; setDate: (d: Loca
         {data.schedule.closedBy ? null : 'กด "+ เพิ่มการจอง" เพื่อบันทึกการจองจาก LINE โทรศัพท์ หรือหน้าร้าน'}
       </EmptyState>
     ) : null;
-    const grid = <div className="sb-grid-scroll" tabIndex={-1}><BoardGrid data={data} highlightId={highlight} /></div>;
+    // The grid scrolls sideways in its own box: focusable so keyboard users can scroll it (WCAG 2.1.1).
+    const grid = <div className="sb-grid-scroll" tabIndex={0} role="region" aria-label="ตารางห้อง เลื่อนดูได้"><BoardGrid data={data} highlightId={highlight} /></div>;
     board = (
       <div className="ui-stack" aria-busy={schedule.refreshing || undefined}>
         {schedule.stale && updated ? <StaleDataBanner updatedAt={updated} onRetry={() => void schedule.reload()} /> : null}
@@ -161,7 +162,7 @@ function Board({ date, setDate, detailId }: { date: LocalDate; setDate: (d: Loca
               label="รูปแบบการแสดง"
               value={mobileView}
               onChange={setMobileView}
-              items={[{ value: 'list', label: 'รายการ', testId: 'view-list' }, { value: 'grid', label: 'ดูแบบตาราง', testId: 'view-grid' }]}
+              items={[{ value: 'list', label: 'แบบรายการ', testId: 'view-list' }, { value: 'grid', label: 'แบบตาราง', testId: 'view-grid' }]}
             />
             {mobileView === 'grid' ? grid : <BoardList data={data} highlightId={highlight} onChanged={onChanged} />}
           </>
@@ -194,12 +195,12 @@ function Board({ date, setDate, detailId }: { date: LocalDate; setDate: (d: Loca
       ) : (
         <div className="ui-stack">
           <Tabs
-            label="มุมมองตาราง"
+            label="เลือกดู"
             idPrefix="board"
             value={tab}
             onChange={setTab}
             items={[
-              { value: 'list', label: 'รายการ', testId: 'tab-list' },
+              { value: 'list', label: 'การจอง', testId: 'tab-list' },
               { value: 'call', label: `โทรตาม (${counts ? capCount(counts.callQueue) : '–'})`, ariaLabel: `โทรตาม ${counts ? counts.callQueue : 'กำลังโหลด'} รายการ`, testId: 'tab-call' },
               { value: 'approval', label: `รออนุมัติ (${counts ? capCount(counts.approvalQueue) : '–'})`, ariaLabel: `รออนุมัติ ${counts ? counts.approvalQueue : 'กำลังโหลด'} รายการ`, testId: 'tab-approval' },
             ]}
