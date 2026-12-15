@@ -5,6 +5,7 @@
 import { lazy } from 'react';
 import type { StaffFeature } from '../registry.ts';
 import { BellButton } from './Bell.tsx';
+import { NewBookingsBar } from './NewBookingsBar.tsx';
 import { NotificationsProvider } from './state.tsx';
 
 export const notificationsFeature: StaffFeature = {
@@ -12,6 +13,7 @@ export const notificationsFeature: StaffFeature = {
   enabled: (f) => f.notifications,
   Provider: NotificationsProvider,
   HeaderItem: BellButton,
+  PageOverlay: NewBookingsBar,
   routes: [
     { pattern: '/staff/settings/notifications', title: 'การแจ้งเตือน', component: lazy(() => import('./SettingsPage.tsx')) },
   ],

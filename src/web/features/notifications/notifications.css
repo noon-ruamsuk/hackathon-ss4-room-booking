@@ -1,2 +1,9 @@
 /* Settings page layout only. */
 .notif-settings { max-inline-size: 760px; }
+
+/* "มีการจองใหม่ · ดู" bar: floats over the page (does not push content), centred under the header. */
+.notif-newbar {
+  position: fixed; z-index: var(--z-popover); left: 0; right: 0; top: calc(var(--size-target-min) + var(--space-6));
+  display: flex; justify-content: center; padding-inline: var(--space-3); pointer-events: none;
+}
+.notif-newbar__inner { pointer-events: auto; align-items: center; max-inline-size: 520px; }

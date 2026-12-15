@@ -14,15 +14,25 @@ export interface TypeUi {
   icon: IconName;
   /** Only the OWNER receives it (switch is aria-disabled for STAFF). */
   ownerOnly: boolean;
+  /** Counted in the "มีการจองใหม่ n รายการ · ดู" bar over the board. */
+  newBookingBar?: boolean;
 }
 
 export const TYPE_UI: Readonly<Record<NotificationType, TypeUi>> = {
-  NEW_WEB_BOOKING: { label: 'จองใหม่จากเว็บ', description: 'ลูกค้าจองผ่านเว็บ ระบบกันห้องให้แล้ว รอร้านโทรยืนยัน', urgent: false, icon: 'globe', ownerOnly: false },
+  NEW_WEB_BOOKING: { label: 'จองใหม่จากเว็บ', description: 'ลูกค้าจองผ่านเว็บ ระบบกันห้องให้แล้ว รอร้านโทรยืนยัน', urgent: false, icon: 'globe', ownerOnly: false, newBookingBar: true },
   UNCONFIRMED_SOON: { label: 'ใกล้เวลา · ลูกค้ายังไม่ยืนยัน', description: 'การจองจะเริ่มภายใน 2 ชม. และลูกค้ายังไม่ยืนยัน', urgent: true, icon: 'alarm', ownerOnly: false },
   BOOKING_CHANGED_BY_OTHER: { label: 'การจองถูกแก้ไขโดยคนอื่น', description: 'พนักงานคนอื่นหรือเจ้าของ เลื่อน ยกเลิก หรือปล่อยห้องของการจองวันนี้', urgent: false, icon: 'refresh', ownerOnly: false },
   CLOSED_DATE_IMPACT: { label: 'วันปิดร้านมีการจอง', description: 'มีการปิดร้านในวันที่มีการจองอยู่ ต้องโทรแจ้งลูกค้า', urgent: false, icon: 'calendarX', ownerOnly: false },
   APPROVAL_REQUESTED: { label: 'รออนุมัติ', description: 'มีการจองล่วงหน้าเกิน 30 วันรอเจ้าของอนุมัติ', urgent: false, icon: 'hourglass', ownerOnly: true },
   APPROVAL_OVERDUE: { label: 'รออนุมัติเกิน 2 ชม.ทำการ', description: 'รายการรออนุมัติเกิน 2 ชม.ทำการ (นับเฉพาะ จ.–ส. 08:00–20:00 น.)', urgent: true, icon: 'warning', ownerOnly: true },
+};
+
+/** Floating bar over the board (ux-flows §2.4 "การแจ้งเตือนใหม่ขณะเปิดหน้า"). */
+export const NEW_BAR = {
+  text: (n: number) => `มีการจองใหม่ ${n} รายการ`,
+  view: 'ดู',
+  viewLabel: (n: number) => (n > 1 ? `ดูการจองใหม่ล่าสุด (มีใหม่ ${n} รายการ)` : 'ดูการจองใหม่'),
+  dismiss: 'ปิดแถบการจองใหม่',
 };
 
 /** Settings order (ux-flows table). */
