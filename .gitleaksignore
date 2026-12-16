@@ -12,3 +12,8 @@ tests/integration/security.test.ts:generic-api-key:197
 # E2E-only dummy passwords for the throwaway wrangler dev database (tests/e2e/support/credentials.ts). Reviewed 16 Dec 2569.
 62e97458b7de32a23518354517a25b33b1e4d082:tests/e2e/support/credentials.ts:generic-api-key:2
 tests/e2e/support/credentials.ts:generic-api-key:2
+# Live-channel test: the same dummy temporary password as tests/integration/helpers.ts (fake, test database only). Reviewed 16 Dec 2569.
+06711d8c136787da0d37d381951de5af98fe54c7:tests/integration/live.test.ts:generic-api-key:93
+06711d8c136787da0d37d381951de5af98fe54c7:tests/integration/live.test.ts:generic-api-key:95
+tests/integration/live.test.ts:generic-api-key:93
+tests/integration/live.test.ts:generic-api-key:95
