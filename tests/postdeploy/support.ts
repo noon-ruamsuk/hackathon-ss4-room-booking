@@ -134,8 +134,6 @@ export async function expectNoSeriousA11y(page: Page, label: string): Promise<vo
   }
 }
 
-const AXE_CSSOM_FETCH = /^Connecting to 'https:\/\/fonts\.googleapis\.com\/[^']*' violates the following Content Security Policy directive: "connect-src 'self'"/;
-
 /**
  * Production defect seen on 16 Dec 2026 (version e6fc6fad): Cloudflare Web Analytics is auto-injected into the HTML
  * (static.cloudflareinsights.com/beacon.min.js) and the app's CSP (script-src 'self') blocks it on every page.
@@ -162,7 +160,6 @@ export function watchConsole(page: Page, info?: TestInfo): ConsoleWatch {
   page.on('console', (m) => {
     if (m.type() !== 'error') return;
     const text = m.text();
-    if (axeRunning.has(page) && AXE_CSSOM_FETCH.test(text)) return;
     errors.push({ text, url: m.location().url });
     if (info && CF_BEACON_BLOCKED.test(text) && !info.annotations.some((a) => a.type === 'known-defect')) {
       info.annotations.push({ type: 'known-defect', description: 'CSP blocks the auto-injected Cloudflare Web Analytics beacon (see ops.spec.ts)' });

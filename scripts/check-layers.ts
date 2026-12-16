@@ -49,7 +49,8 @@ const RULES: Record<Layer, Rule> = {
   api: { values: ['domain', 'contracts', 'api'], types: ['store'], packages: ['hono', 'hono/'] },
   web: { values: ['domain', 'contracts', 'ui', 'web', 'pages'], types: [], packages: WEB_PACKAGES },
   pages: { values: ['domain', 'contracts', 'ui', 'web', 'pages'], types: [], packages: WEB_PACKAGES },
-  ui: { values: ['domain', 'contracts', 'ui'], types: [], packages: WEB_PACKAGES },
+  // ui owns the look, so the self-hosted brand font (CSS-only package) is imported here and nowhere else.
+  ui: { values: ['domain', 'contracts', 'ui'], types: [], packages: [...WEB_PACKAGES, '@fontsource/'] },
 };
 const LAYERS = Object.keys(RULES) as Layer[];
 

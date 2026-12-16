@@ -74,6 +74,8 @@ export default defineConfig({
   build: {
     outDir: 'dist/web',
     emptyOutDir: true,
+    // Fonts always ship as files: the CSP says font-src 'self', which blocks data: URLs (Vite inlines small assets).
+    assetsInlineLimit: (file) => (/\.(woff2?|ttf|otf)$/.test(file) ? false : undefined),
   },
   server: {
     port: 5173,

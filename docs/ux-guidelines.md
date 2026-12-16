@@ -40,6 +40,7 @@
 ## 2. Typography (ภาษาไทย, IBM Plex Sans Thai)
 
 **ฟอนต์**
+- ไฟล์ฟอนต์เก็บบนเว็บเราเอง (`@fontsource/ibm-plex-sans-thai` น้ำหนัก 400–700, import ใน `src/ui/index.ts`) ไม่โหลดจาก Google Fonts: ไม่พึ่งบริการภายนอก, CSP เหลือ `'self'` และไม่ส่ง IP ผู้ใช้ให้ Google
 - `font.family.base` = `'IBM Plex Sans Thai', 'Noto Sans Thai', 'Leelawadee UI', 'Thonburi', system-ui, sans-serif`
 - โหลดแค่ weight 400, 500, 600, 700 และใช้ `font-display: swap` (URL ของ Google Fonts ใส่ `&display=swap` อยู่แล้ว)
 

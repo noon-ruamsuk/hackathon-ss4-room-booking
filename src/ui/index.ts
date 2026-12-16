@@ -1,4 +1,10 @@
 // Component kit: the only place that owns the look. Pages import from here and hold layout + wiring only.
+// Brand font, self-hosted (no Google Fonts request: no third-party dependency, strict CSP, no visitor IP to Google).
+// Each file holds Thai + Latin subsets split by unicode-range, so browsers fetch only what a page uses.
+import '@fontsource/ibm-plex-sans-thai/400.css';
+import '@fontsource/ibm-plex-sans-thai/500.css';
+import '@fontsource/ibm-plex-sans-thai/600.css';
+import '@fontsource/ibm-plex-sans-thai/700.css';
 import './theme/tokens.css';
 import './theme/base.css';
 import './kit.css';
