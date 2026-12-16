@@ -85,8 +85,9 @@ test.describe('[3 validation] date and time rules in the picker', () => {
     await expect(page.getByTestId('week-prev')).toHaveAttribute('aria-disabled', 'true');
     await page.getByTestId('week-prev').click({ force: true });
     await expect(first).toHaveAttribute('data-testid', `date-option-${meta.today}`);
-    await expect(page.getByTestId('date-input')).toHaveAttribute('min', meta.today);
-    await page.getByTestId('date-input').fill(yesterday);
+    // The date field is พ.ศ. text (no native min): typing yesterday in พ.ศ. must be refused.
+    const [y, m, d] = yesterday.split('-');
+    await page.getByTestId('date-input').fill(`${d}/${m}/${Number(y) + 543}`);
     await expect(page.getByTestId('date-input-error')).toContainText('วันที่นี้ผ่านไปแล้ว');
     await expect(page.getByTestId(`date-option-${meta.today}`)).toBeVisible();
     await evidence(page, info, 'validation-no-date-before-today');
