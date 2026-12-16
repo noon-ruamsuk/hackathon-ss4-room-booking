@@ -6,14 +6,17 @@ name: ci
 
 on:
   push:
+    branches: ["**"] # not tags: a release tag runs this workflow through deploy.yml
   pull_request:
   workflow_call:
 
 permissions:
   contents: read
 
+# github.workflow is the caller's name under workflow_call, so a release (deploy.yml) never cancels or is
+# cancelled by a branch run of ci.yml.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
