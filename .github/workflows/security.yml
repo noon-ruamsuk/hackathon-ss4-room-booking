@@ -1,0 +1,127 @@
+# Vulnerability and secret scan. Blocks deploy: deploy.yml runs this workflow and its deploy job needs it to pass.
+# - bun audit: npm advisory database for every package in bun.lock (any severity fails)
+# - OSV-Scanner: OSV.dev database (GitHub Security Advisories, npm, and more) for bun.lock (any finding fails)
+# - Gitleaks: secrets in the whole git history (.gitleaksignore holds reviewed test-only values)
+# Alert: when a scan finds something, the `alert` job opens a GitHub issue labelled `security-alert`
+# (or comments on the open one). GitHub emails the repo owner about it. A clean scheduled run closes the issue.
+# Runs on every push and pull request, every day at 08:00 Bangkok time (new advisories appear without code
+# changes), by hand, and from deploy.yml.
+name: security
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "0 1 * * *"
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  OSV_SCANNER_VERSION: 2.7.1
+  GITLEAKS_VERSION: 8.30.1
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      found: ${{ steps.result.outputs.found }}
+      summary: ${{ steps.result.outputs.summary }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+
+      - name: Install scanners (pinned versions, checksums verified)
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bin" && cd "$RUNNER_TEMP/bin"
+          base=https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}
+          curl -fsSLO "$base/osv-scanner_linux_amd64"
+          curl -fsSLO "$base/osv-scanner_SHA256SUMS"
+          grep " osv-scanner_linux_amd64\$" osv-scanner_SHA256SUMS | sha256sum -c -
+          install -m 755 osv-scanner_linux_amd64 osv-scanner
+          gbase=https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}
+          curl -fsSLO "$gbase/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSLO "$gbase/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          grep " gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz\$" "gitleaks_${GITLEAKS_VERSION}_checksums.txt" | sha256sum -c -
+          tar -xzf "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" gitleaks
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: bun audit (npm advisories, any severity)
+        id: audit
+        continue-on-error: true
+        run: bun audit 2>&1 | tee "$RUNNER_TEMP/audit.txt"; exit "${PIPESTATUS[0]}"
+
+      - name: OSV-Scanner (bun.lock)
+        id: osv
+        continue-on-error: true
+        run: osv-scanner scan source -L bun.lock 2>&1 | tee "$RUNNER_TEMP/osv.txt"; exit "${PIPESTATUS[0]}"
+
+      - name: Gitleaks (secrets in git history)
+        id: gitleaks
+        continue-on-error: true
+        run: gitleaks git . --no-banner --redact 2>&1 | tee "$RUNNER_TEMP/gitleaks.txt"; exit "${PIPESTATUS[0]}"
+
+      - name: Result
+        id: result
+        run: |
+          set -u
+          line() { if [ "$2" = success ]; then echo "| $1 | ผ่าน |"; else echo "| $1 | **พบปัญหา** ($2) |"; fi; }
+          {
+            echo "## ผลสแกนความปลอดภัย"
+            echo
+            echo "| ตัวสแกน | ผล |"
+            echo "|---|---|"
+            line "bun audit" "${{ steps.audit.outcome }}"
+            line "OSV-Scanner" "${{ steps.osv.outcome }}"
+            line "Gitleaks" "${{ steps.gitleaks.outcome }}"
+            for f in audit osv gitleaks; do
+              echo; echo "<details><summary>$f</summary>"; echo; echo '```'; tail -n 60 "$RUNNER_TEMP/$f.txt"; echo '```'; echo "</details>"
+            done
+          } > "$RUNNER_TEMP/summary.md"
+          cat "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ steps.audit.outcome }}" = success ] && [ "${{ steps.osv.outcome }}" = success ] && [ "${{ steps.gitleaks.outcome }}" = success ]; then
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "::error::Security scan found vulnerabilities or secrets. Deploy is blocked."
+            exit 1
+          fi
+
+  alert:
+    needs: scan
+    if: always() && github.event_name != 'pull_request' && needs.scan.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      FOUND: ${{ needs.scan.outputs.found }}
+    steps:
+      - name: Open, update or close the security-alert issue
+        run: |
+          set -euo pipefail
+          gh label create security-alert --color B60205 --description "Found by the security workflow" 2>/dev/null || true
+          open=$(gh issue list --label security-alert --state open --json number --jq '.[0].number // empty')
+          if [ "$FOUND" = true ] || [ "${{ needs.scan.result }}" = failure ]; then
+            # shellcheck disable=SC2016 # backticks are Markdown, not command substitution
+            body=$(printf 'สแกนความปลอดภัยพบช่องโหว่หรือความลับใน `%s` (%s) จาก %s\n\n**deploy ถูกบล็อกจนกว่าจะแก้** ดูรายละเอียดใน run: %s' "$GITHUB_REF_NAME" "${GITHUB_SHA::7}" "$GITHUB_EVENT_NAME" "$RUN_URL")
+            if [ -n "$open" ]; then
+              gh issue comment "$open" --body "$body"
+            else
+              gh issue create --title "Security scan: vulnerabilities found (deploy blocked)" --label security-alert --body "$body"
+            fi
+          elif [ -n "$open" ] && { [ "${GITHUB_REF_NAME}" = main ] || [ "${GITHUB_EVENT_NAME}" = schedule ]; }; then
+            gh issue close "$open" --comment "สแกนรอบล่าสุดไม่พบปัญหาแล้ว: ${RUN_URL}"
+          fi

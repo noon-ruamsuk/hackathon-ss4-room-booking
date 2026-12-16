@@ -1,4 +1,4 @@
-# Release to https://ss4.zenesta.org: push a tag v* (or run by hand). Runs ci.yml first, then wrangler deploy,
+# Release to https://ss4.zenesta.org: push a tag v* (or run by hand). Runs ci.yml and security.yml first, then wrangler deploy,
 # health check and a read-only smoke test on production; rolls back to the previous version if a check fails.
 # Needs repo secret CLOUDFLARE_API_TOKEN and variable CLOUDFLARE_ACCOUNT_ID. App secrets live in Cloudflare
 # (wrangler secret put), never in the repo. See docs/deploy.md.
@@ -20,8 +20,15 @@ jobs:
   check:
     uses: ./.github/workflows/ci.yml
 
+  # Vulnerability + secret scan. Any finding fails this job, so deploy never starts, and an alert issue is opened.
+  security:
+    uses: ./.github/workflows/security.yml
+    permissions:
+      contents: read
+      issues: write
+
   deploy:
-    needs: check
+    needs: [check, security]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment:
@@ -44,8 +51,10 @@ jobs:
         run: bunx wrangler deploy --message "${GITHUB_REF_NAME} ${GITHUB_SHA::7}"
       - name: Health check
         run: |
-          for i in $(seq 1 10); do
-            if curl -fsS "$BASE_URL/api/healthz" | tee /dev/stderr | grep -q '"ok":true'; then exit 0; fi
+          for _ in $(seq 1 10); do
+            body=$(curl -fsS "$BASE_URL/api/healthz" || true)
+            echo "$body"
+            if grep -q '"ok":true' <<<"$body"; then exit 0; fi
             sleep 6
           done
           exit 1
