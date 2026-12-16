@@ -1,0 +1,40 @@
+# Port scan of the live site from a neutral network (a GitHub runner), as evidence that only web ports answer.
+# Run by hand: Actions › port-scan › Run workflow. Read-only: nmap connects to TCP ports and sends nothing else.
+# Expected: 80 and 443 (Cloudflare edge), plus the HTTP ports Cloudflare's edge always proxies (e.g. 8080, 8443).
+# There is no origin server: the app runs on Cloudflare Workers, so nothing else can be exposed.
+name: port-scan
+
+on:
+  workflow_dispatch:
+    inputs:
+      host:
+        description: Host to scan
+        default: ss4.zenesta.org
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Install nmap
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq nmap
+      - name: Control check (a dead TEST-NET address must show no open port)
+        run: |
+          if nc -z -w 4 192.0.2.1 21; then echo "::error::this network intercepts traffic; the scan would not be valid"; exit 1; fi
+          echo "control ok: no interception"
+      - name: Scan top 1000 TCP ports
+        env:
+          HOST: ${{ inputs.host }}
+        run: |
+          set -euo pipefail
+          [[ "$HOST" =~ ^[A-Za-z0-9.-]+$ ]] || { echo "::error::invalid host"; exit 1; }
+          nmap -Pn -T3 --top-ports 1000 -oN port-scan.txt "$HOST"
+          { echo "## Port scan: $HOST"; echo; echo '```'; cat port-scan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: port-scan
+          path: port-scan.txt
