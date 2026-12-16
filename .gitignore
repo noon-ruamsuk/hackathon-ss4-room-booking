@@ -4,6 +4,9 @@ data/*.db
 data/*.db-*
 test-results/
 playwright-report/
+playwright-report-postdeploy/
+test-results-postdeploy/
+.postdeploy/
 .env
 .DS_Store
 .dev.vars

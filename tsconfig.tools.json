@@ -15,5 +15,5 @@
     "isolatedModules": true,
     "skipLibCheck": true
   },
-  "include": ["scripts", "vite.config.ts", "vitest.config.ts", "playwright.config.ts", "tests/e2e", "tests/tools"]
+  "include": ["scripts", "vite.config.ts", "vitest.config.ts", "playwright.config.ts", "playwright.postdeploy.config.ts", "tests/e2e", "tests/postdeploy", "tests/tools"]
 }
