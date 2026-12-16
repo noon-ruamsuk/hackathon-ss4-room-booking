@@ -193,7 +193,7 @@
 ## 2.4 Staff flows
 
 **เข้าสู่ระบบ** (ตาม `domain-contract.md` "ระบบสมาชิก")
-- ฟิลด์ "ชื่อผู้ใช้" (`autocomplete="username"`, `autocapitalize="none"`) และ "รหัสผ่าน" (`type="password"`, `autocomplete="current-password"`) พร้อมปุ่ม "แสดงรหัสผ่าน" (`aria-pressed`) และปุ่มหลัก **"เข้าสู่ระบบ"**
+- ฟิลด์ "ชื่อผู้ใช้" (`autocomplete="username"`, `autocapitalize="none"`) และ "รหัสผ่าน" (`type="password"`, `autocomplete="current-password"`) พร้อมปุ่มไอคอนรูปตา 44×44 ท้ายช่อง (ชื่อปุ่มสลับ "แสดงรหัสผ่าน" / "ซ่อนรหัสผ่าน" ไม่ใช้ข้อความบนปุ่ม เพราะข้อความไทยยาวจะตัดบรรทัดจนช่องสูงเกิน) และปุ่มหลัก **"เข้าสู่ระบบ"**
 - ให้ password manager และการ paste ทำงานได้ ห้ามแยกช่องรหัส (WCAG 3.3.8)
 - ข้อความ error:
   - `UNAUTHENTICATED`: "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง" ใช้ข้อความเดียวกันทั้งกรณีชื่อผิดและรหัสผิด

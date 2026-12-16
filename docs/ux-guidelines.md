@@ -524,7 +524,7 @@ export const LONG = {
   - การจำและพิมพ์รหัสผ่านถือเป็น cognitive function test จึงต้องมีตัวช่วยให้ผู้ใช้
   - ต้องให้ password manager และการ paste ทำงานได้
   - ใช้ input ชื่อผู้ใช้ `autocomplete="username"` และรหัสผ่าน `autocomplete="current-password"`
-  - มีปุ่ม "แสดงรหัสผ่าน"
+  - มีปุ่มไอคอนรูปตาท้ายช่อง (44×44, `aria-label` สลับ "แสดงรหัสผ่าน" / "ซ่อนรหัสผ่าน") ปุ่มข้างช่องกรอกต้องไม่ตัดบรรทัด (`.ui-input-row`)
   - ห้ามบล็อก paste ห้ามแยกรหัสเป็นช่องละตัว และห้ามใช้ CAPTCHA แบบพิมพ์ตัวอักษร
 - [ ] 4.1.2 ปุ่ม toggle มี `aria-pressed` หรือเป็น radio และ dialog มี role, ชื่อ และ `aria-modal`
 - [ ] 4.1.3 ประกาศ loading, ผลสำเร็จ และ error ผ่าน `role="status"` / `role="alert"` โดยไม่ย้าย focus เว้นแต่ spec ระบุให้ย้าย https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html
