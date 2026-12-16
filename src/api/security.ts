@@ -36,6 +36,7 @@ export const requestContext: MiddlewareHandler<HonoEnv> = async (c, next) => {
 
 export const securityHeaders: MiddlewareHandler<HonoEnv> = async (c, next) => {
   await next();
+  if (c.res.status === 101) return; // WebSocket upgrade: the handshake response's headers are immutable
   const h = c.res.headers;
   for (const [k, v] of Object.entries(SECURITY_HEADERS)) h.set(k, v);
   h.set('X-Request-Id', c.get('requestId'));
@@ -50,7 +51,7 @@ export const limitBody: MiddlewareHandler<HonoEnv> = bodyLimit({
 
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
-function isLocalOrigin(origin: string): boolean {
+export function isLocalOrigin(origin: string): boolean {
   try {
     const u = new URL(origin);
     return (u.protocol === 'http:' || u.protocol === 'https:') && LOCAL_HOSTS.has(u.hostname);

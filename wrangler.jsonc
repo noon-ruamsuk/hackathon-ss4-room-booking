@@ -25,6 +25,7 @@
   "vars": {
     "FEATURE_NOTIFICATIONS": "1",
     "FEATURE_PUSH": "1",
+    "FEATURE_LIVE": "1",
     "APP_TEST_MODE": "0",
     "SEED_DEMO_DATA": "1",
     "SEED_DEMO_STAFF": "0"

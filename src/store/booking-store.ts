@@ -40,6 +40,7 @@ import {
 } from '../services/queries.ts';
 import { enforceRateLimit } from '../services/rate-limit.ts';
 import { seedDemoData } from '../services/seed-demo.ts';
+import { createLiveHub, parseLiveClaim, type LiveHub } from './live-hub.ts';
 import { createWebPushGateway } from '../infra/web-push/gateway.ts';
 import type { AppEnv } from './env.ts';
 import type { FeatureFlags, RequestMeta, RpcResult, SessionClaim } from './rpc-types.ts';
@@ -60,12 +61,17 @@ export class BookingStore extends DurableObject<AppEnv> {
   private testClock: FixedClock | null = null;
   private gateway: PushGateway | null = null;
   private readonly drainState: DrainState = { running: false };
+  private readonly liveOn: boolean;
+  private live: LiveHub | null = null;
+  /** Set by the domain-event hook inside a write; the live channel is told once the RPC has finished. */
+  private liveDirty = false;
 
   constructor(ctx: DurableObjectState, env: AppEnv) {
     super(ctx, env);
     this.testMode = env.APP_TEST_MODE === '1';
     this.notificationsOn = env.FEATURE_NOTIFICATIONS === '1';
     this.pushFlagOn = this.notificationsOn && env.FEATURE_PUSH === '1';
+    this.liveOn = env.FEATURE_LIVE === '1';
     this.faults = this.testMode ? createFaults() : noFaults;
     this.log = createConsoleLogger({ component: 'store' });
     this.clock = { now: () => (this.testClock ? this.testClock.now() : Date.now()) };
@@ -79,6 +85,12 @@ export class BookingStore extends DurableObject<AppEnv> {
       this.log.log('warn', 'push_disabled', { reason: 'VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY / VAPID_SUBJECT not set' });
     }
     if (this.notificationsOn) registerNotifications(events, extensions, () => this.pushActive());
+    if (this.liveOn) {
+      this.live = createLiveHub(ctx, (a, nowSeconds) => a.exp > nowSeconds && this.sessionValid(a.staffId, a.sessionVersion));
+      events.register(() => {
+        this.liveDirty = true;
+      });
+    }
 
     void ctx.blockConcurrencyWhile(() => this.init());
   }
@@ -119,8 +131,32 @@ export class BookingStore extends DurableObject<AppEnv> {
   }
 
   private features(): FeatureFlags {
-    return { notifications: this.notificationsOn, push: this.pushActive() };
+    return { notifications: this.notificationsOn, push: this.pushActive(), live: this.liveOn };
   }
+
+  private sessionValid(staffId: string, sessionVersion: number): boolean {
+    try {
+      inReadTransaction(this.ctx.storage, (sql) => resolveSession(sql, { staffId, sessionVersion }));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Tells open staff pages that data changed (after the write has committed). */
+  private flushLive(): void {
+    if (!this.liveDirty) return;
+    this.liveDirty = false;
+    this.live?.notify();
+  }
+
+  private markLive = (): void => {
+    this.liveDirty = true;
+  };
+
+  private endLiveSessions = (): void => {
+    this.live?.revalidate();
+  };
 
   /** H15: the Worker's receive time, unless a test clock is pinned. */
   private resolveNow(receivedAt: number): number {
@@ -143,6 +179,9 @@ export class BookingStore extends DurableObject<AppEnv> {
       this.log.log('error', 'rpc_failed', { requestId: meta.requestId, error: err });
       const error: DomainError = { code: 'SERVER_ERROR', details: { retryable: false } };
       return { ok: false, error, serverNow };
+    } finally {
+      // A rolled-back write may leave the flag set; the extra "changed" only makes pages refetch.
+      this.flushLive();
     }
   }
 
@@ -219,11 +258,11 @@ export class BookingStore extends DurableObject<AppEnv> {
     return this.staff(claim, meta, { allowMustChange: true }, (s, _v, now) => {
       logout(this.deps, s, meta.ip, now);
       return null;
-    });
+    }, this.endLiveSessions);
   }
 
   async changePassword(claim: SessionClaim | null, meta: RequestMeta, body: unknown): Promise<RpcResult<{ user: SessionUser; sessionVersion: number }>> {
-    return this.staff(claim, meta, { allowMustChange: true }, (s, _v, now) => changePassword(this.deps, s, body, meta.ip, now));
+    return this.staff(claim, meta, { allowMustChange: true }, (s, _v, now) => changePassword(this.deps, s, body, meta.ip, now), this.endLiveSessions);
   }
 
   async listUsers(claim: SessionClaim | null, meta: RequestMeta): Promise<RpcResult<StaffUserView[]>> {
@@ -235,7 +274,7 @@ export class BookingStore extends DurableObject<AppEnv> {
   }
 
   async updateUser(claim: SessionClaim | null, meta: RequestMeta, staffId: string, body: unknown): Promise<RpcResult<StaffUserView>> {
-    return this.staff(claim, meta, { ownerOnly: true }, (s, _v, now) => updateUser(this.deps, s, staffId, body, meta.ip, now));
+    return this.staff(claim, meta, { ownerOnly: true }, (s, _v, now) => updateUser(this.deps, s, staffId, body, meta.ip, now), this.endLiveSessions);
   }
 
   async listAudit(claim: SessionClaim | null, meta: RequestMeta, query: { before?: string; limit?: string }): Promise<RpcResult<Omit<ListAuditResponse, 'serverNow'>>> {
@@ -305,7 +344,7 @@ export class BookingStore extends DurableObject<AppEnv> {
     return this.staff(claim, meta, {}, (_s, viewer, now) => {
       this.requireNotifications();
       return inWriteTransaction(this.ctx.storage, (sql) => markRead(sql, viewer, body, now));
-    });
+    }, this.markLive);
   }
 
   async getUnreadCount(claim: SessionClaim | null, meta: RequestMeta): Promise<RpcResult<Omit<UnreadCountResponse, 'serverNow'>>> {
@@ -379,6 +418,28 @@ export class BookingStore extends DurableObject<AppEnv> {
   // Alarm: notification sweep (§2.9.6)
   // -------------------------------------------------------------------------------------------
 
+  /** Live channel upgrade, forwarded by the Worker route GET /api/staff/live after it checked the cookie and Origin. */
+  override async fetch(request: Request): Promise<Response> {
+    if (!this.live || request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return new Response(null, { status: 404 });
+    const claim = parseLiveClaim(request.headers.get('X-Live-Claim'));
+    if (!claim || claim.exp <= Math.floor(Date.now() / 1000) || !this.sessionValid(claim.staffId, claim.sessionVersion)) {
+      return new Response(null, { status: 401 });
+    }
+    return this.live.accept(claim);
+  }
+
+  override async webSocketMessage(): Promise<void> {
+    // Clients only send 'ping', which the runtime answers itself. Anything else is ignored.
+  }
+
+  override async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {
+    try {
+      ws.close(code === 1005 || code === 1006 ? 1000 : code, reason);
+    } catch {
+      // Already closed.
+    }
+  }
+
   override async alarm(): Promise<void> {
     try {
       if (this.notificationsOn) await this.sweep(this.clock.now());
@@ -389,6 +450,7 @@ export class BookingStore extends DurableObject<AppEnv> {
 
   private async sweep(now: number) {
     const report = runSweep(this.ctx.storage, now, this.pushActive());
+    if (report.created > 0) this.live?.notify();
     const push = await this.drain();
     this.log.log('info', 'sweep_done', { created: report.created, staleSkipped: report.staleSkipped, cleanup: report.cleanup, push });
     return { ...report, push };

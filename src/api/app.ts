@@ -17,6 +17,7 @@ import { pushRoutes } from './routes/push.ts';
 import { sessionRoutes } from './routes/session.ts';
 import { testRoutes } from './routes/test-only.ts';
 import { userRoutes } from './routes/users.ts';
+import { liveRoutes } from './routes/live.ts';
 import { limitBody, originGuard, requestContext, requireJson, securityHeaders } from './security.ts';
 
 export function createApp(): Hono<HonoEnv> {
@@ -41,6 +42,7 @@ export function createApp(): Hono<HonoEnv> {
   app.route('/api/staff', closedDateRoutes);
   app.route('/api/staff/notifications', notificationRoutes); // feature: notifications
   app.route('/api/staff/push', pushRoutes); // feature: web push
+  app.route('/api/staff', liveRoutes); // feature: realtime channel
   app.route('/api/__test__', testRoutes); // APP_TEST_MODE only
 
   app.notFound((c) => errorJson(c, { code: 'NOT_FOUND' }));

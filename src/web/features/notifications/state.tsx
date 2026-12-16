@@ -1,8 +1,9 @@
-// Notifications state for the staff area: unread count (30 s poll + tab focus + SW message), tab title
+// Notifications state for the staff area: unread count (live channel + tab focus + SW message; 30 s poll as fallback), tab title
 // prefix "(n) ", "new notification" announcement, ?n= deep-link read marking and the logout push hook.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { notificationsApi } from '../../api-client/index.ts';
 import { setTitlePrefix, useLocation } from '../../router.tsx';
+import { isLiveConnected, onLiveChange } from '../../state/live.ts';
 import { POLL_MS } from '../../state/resource.ts';
 import { registerLogoutHook, useSession } from '../../state/session.tsx';
 import { NOTIF_COPY } from './copy/notifications.th.ts';
@@ -74,13 +75,15 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  // Poll every 30 s while visible, and on focus / visibility.
+  // Refresh on every live change (any tab state: the tab title shows the count), on focus / visibility, and
+  // poll every 30 s only while the live channel is down.
   useEffect(() => {
     if (!active) return;
     void refresh();
     const id = window.setInterval(() => {
-      if (document.visibilityState === 'visible') void refresh();
+      if (document.visibilityState === 'visible' && !isLiveConnected()) void refresh();
     }, POLL_MS);
+    const offLive = onLiveChange(() => void refresh());
     const onVis = () => {
       if (document.visibilityState === 'visible') void refresh();
     };
@@ -88,6 +91,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     window.addEventListener('focus', onVis);
     return () => {
       window.clearInterval(id);
+      offLive();
       document.removeEventListener('visibilitychange', onVis);
       window.removeEventListener('focus', onVis);
     };

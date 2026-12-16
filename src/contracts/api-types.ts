@@ -223,6 +223,7 @@ export interface BookingLookupResponse extends WithServerNow {
 export interface FeatureFlags {
   notifications: boolean; // FEATURE_NOTIFICATIONS
   push: boolean; // FEATURE_PUSH and VAPID keys present
+  live: boolean; // FEATURE_LIVE: realtime channel GET /api/staff/live (WebSocket, message {"type":"changed"})
 }
 
 export interface SessionUser {

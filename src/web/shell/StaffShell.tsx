@@ -7,6 +7,7 @@ import { COPY, ROLE_LABEL } from '../copy/messages.th.ts';
 import { STAFF_FEATURES } from '../features/index.ts';
 import { Link, navigate, useLocation } from '../router.tsx';
 import type { RouteDef } from '../routes.tsx';
+import { startLive } from '../state/live.ts';
 import { useOnline } from '../state/resource.ts';
 import { useSession } from '../state/session.tsx';
 
@@ -175,6 +176,10 @@ export function StaffShell({ route, children }: { route: RouteDef; children: Rea
       navigate(`/staff/password?next=${encodeURIComponent(loc.pathname + loc.search)}`, { replace: true });
     }
   }, [status, user, route, loc.pathname, loc.search]);
+
+  // Realtime channel for every staff page once the session is usable (not while a password change is forced).
+  const liveReady = status === 'authenticated' && !!user && !user.mustChangePassword && features.live;
+  useEffect(() => (liveReady ? startLive() : undefined), [liveReady]);
 
   const active = STAFF_FEATURES.filter((f) => status === 'authenticated' && f.enabled(features));
   const ready = route.public || (status === 'authenticated' && (!user?.mustChangePassword || route.pattern === '/staff/password'));

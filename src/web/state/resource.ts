@@ -1,7 +1,8 @@
-// Data loading hooks: one fetch shape with loading / error / stale / lastUpdated, optional 30 s polling
+// Data loading hooks: one fetch shape with loading / error / stale / lastUpdated, optional live refetch (30 s polling as fallback)
 // and refetch when the tab regains focus (docs/ux-flows.md §2.1 NFR04, domain-contract §2.9.7).
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { ApiFail, ApiResult } from '../api-client/index.ts';
+import { isLiveConnected, onLiveChange } from './live.ts';
 
 export interface Resource<T> {
   data: T | null;
@@ -53,13 +54,21 @@ export function useResource<T extends { serverNow: string }>(
     void load();
   }, [key, load]);
 
+  // Polled resources are live data: refetch when the live channel reports a change, and poll only while the
+  // channel is down (fallback). A hidden tab skips both; refetchOnFocus catches it up.
   const pollMs = opts.pollMs;
   useEffect(() => {
     if (!pollMs || key === null) return;
     const id = setInterval(() => {
-      if (document.visibilityState === 'visible') void load();
+      if (document.visibilityState === 'visible' && !isLiveConnected()) void load();
     }, pollMs);
-    return () => clearInterval(id);
+    const off = onLiveChange(() => {
+      if (document.visibilityState === 'visible') void load();
+    });
+    return () => {
+      clearInterval(id);
+      off();
+    };
   }, [pollMs, key, load]);
 
   const refetchOnFocus = opts.refetchOnFocus;

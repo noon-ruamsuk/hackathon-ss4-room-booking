@@ -323,7 +323,7 @@ test.describe('owner admin', () => {
 });
 
 test.describe('notifications', () => {
-  test('a new web booking reaches the bell and the "มีการจองใหม่ · ดู" bar after a poll; ดู opens it and marks it read', async ({ page }) => {
+  test('realtime: a new web booking reaches the bell and the "มีการจองใหม่ · ดู" bar in seconds (live channel, not the 30 s poll); ดู opens it and marks it read', async ({ page }) => {
     await freshStart(page);
     await loginApi(page);
     await page.goto('/staff');
@@ -332,10 +332,9 @@ test.describe('notifications', () => {
     await expect(page.getByTestId('bell-count')).toHaveCount(0);
 
     const b = await apiPublicBooking(page.request, { roomId: 'C', date: '2026-12-16', start: '15:00', end: '16:00', ...customer({ customerName: 'จองใหม่จากเว็บ' }) });
-    // The 30 s poll also runs on focus; fire it instead of waiting.
-    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await expect(page.getByTestId('bell-count')).toHaveText('1');
-    await expect(page.getByTestId('new-bookings-bar')).toBeVisible();
+    // No focus event and no reload: only the live channel can deliver this within 5 s (the fallback poll is 30 s).
+    await expect(page.getByTestId('bell-count')).toHaveText('1', { timeout: 5_000 });
+    await expect(page.getByTestId('new-bookings-bar')).toBeVisible({ timeout: 5_000 });
     await expect(page.getByTestId('new-bookings-text')).toHaveText('มีการจองใหม่ 1 รายการ');
     await expect(page.getByTestId('notif-live')).toContainText('มีการแจ้งเตือนใหม่');
     await expectNoSeriousA11y(page, 'board with new-bookings bar');
