@@ -17,6 +17,9 @@ interface StaffBooking {
 }
 
 test.describe.configure({ mode: 'serial' });
+// No trace here: a Playwright trace records every typed value, so it would store the owner's password on disk.
+// Screenshots stay on (the password field is type=password, so it shows as dots).
+test.use({ trace: 'off' });
 
 test.describe('[4 staff] staff pages (OWNER)', () => {
   test.skip(!USERNAME || !PASSWORD, 'staff group skipped: STAFF_USERNAME and STAFF_PASSWORD are not set (run with an OWNER account whose password was already changed)');
