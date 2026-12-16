@@ -27,7 +27,8 @@ test.describe('[4 staff] staff pages (OWNER)', () => {
   let context: BrowserContext;
   let page: Page;
   let meta: Meta;
-  let loggedIn = false;
+  let loggedIn = false; // OWNER with a changed password: staff APIs are usable
+  let signedIn = false; // a session cookie exists
   let target: StaffBooking | undefined;
 
   /** Every ACTIVE QA booking from today to the last web day plus any date in the ledger. */
@@ -67,13 +68,13 @@ test.describe('[4 staff] staff pages (OWNER)', () => {
 
   test.afterAll(async () => {
     // Fallback if a test failed before the cleanup/logout tests ran: cancel leftovers, then end the session.
-    if (loggedIn) {
-      try {
+    try {
+      if (loggedIn) {
         const left = await sweep('afterAll API fallback (cancel, OTHER)');
         if (left.length) console.log(`[postdeploy] fallback cancelled: ${left.join(', ')}`);
-      } finally {
-        await page.request.delete('/api/staff/session');
       }
+    } finally {
+      if (signedIn) await page.request.delete('/api/staff/session');
     }
     await context.close();
   });
@@ -86,11 +87,13 @@ test.describe('[4 staff] staff pages (OWNER)', () => {
     await page.getByTestId('login-password').fill(PASSWORD!);
     await page.getByTestId('login-submit').click();
     await expect(page).not.toHaveURL(/\/staff\/login/);
-    loggedIn = true;
+    // Sign out in afterAll even when the checks below fail; the API sweep runs only for a usable OWNER session.
+    signedIn = true;
     expect(page.url(), 'this account still has a temporary password; the suite never changes passwords. Change it by hand first.').not.toMatch(/\/staff\/password/);
     const me = (await (await page.request.get('/api/staff/session')).json()) as { user: { role: string; mustChangePassword: boolean } };
     expect(me.user.role, 'the staff group needs an OWNER account').toBe('OWNER');
     expect(me.user.mustChangePassword).toBe(false);
+    loggedIn = true;
     await evidence(page, info, 'staff-1-after-login', false);
   });
 
