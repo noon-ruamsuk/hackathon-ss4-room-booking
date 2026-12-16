@@ -1,10 +1,13 @@
 # Port scan of the live site from a neutral network (a GitHub runner), as evidence that only web ports answer.
-# Run by hand: Actions › port-scan › Run workflow. Read-only: nmap connects to TCP ports and sends nothing else.
+# Run by hand (Actions › port-scan › Run workflow, once this file is on the default branch) or by pushing the
+# branch ops/port-scan (git push -f origin HEAD:ops/port-scan). Read-only: nmap connects to TCP ports and sends nothing else.
 # Expected: 80 and 443 (Cloudflare edge), plus the HTTP ports Cloudflare's edge always proxies (e.g. 8080, 8443).
 # There is no origin server: the app runs on Cloudflare Workers, so nothing else can be exposed.
 name: port-scan
 
 on:
+  push:
+    branches: [ops/port-scan]
   workflow_dispatch:
     inputs:
       host:
@@ -28,7 +31,7 @@ jobs:
           echo "control ok: no interception"
       - name: Scan top 1000 TCP ports
         env:
-          HOST: ${{ inputs.host }}
+          HOST: ${{ inputs.host || 'ss4.zenesta.org' }}
         run: |
           set -euo pipefail
           [[ "$HOST" =~ ^[A-Za-z0-9.-]+$ ]] || { echo "::error::invalid host"; exit 1; }
