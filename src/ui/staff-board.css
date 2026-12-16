@@ -10,6 +10,7 @@
   background: var(--color-bg-board);
   border: 1px solid var(--color-border-decorative);
   border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
 }
 .sb-grid__corner, .sb-grid__hour {
   position: sticky; top: 0; z-index: 2;
@@ -79,13 +80,19 @@
   border-radius: var(--radius-pill); font-size: var(--font-size-xs); font-weight: var(--font-weight-bold);
 }
 
+/* Summary as KPI tiles: an icon in a tinted square, then the label and count. */
 .sb-summary-chip {
-  display: inline-flex; align-items: center; gap: var(--space-1);
-  min-height: 32px; padding: 0 var(--space-3); border-radius: var(--radius-pill);
-  background: var(--color-bg-subtle); border: 1px solid var(--color-border-decorative);
-  font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold);
+  display: inline-flex; align-items: center; gap: var(--space-3);
+  min-height: 56px; padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2); border-radius: var(--radius-card);
+  background: var(--color-bg-surface); border: 1px solid var(--color-border-decorative); box-shadow: var(--shadow-card);
+  font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); font-variant-numeric: tabular-nums;
 }
-.sb-summary-chip[data-tone='warning'] { background: var(--color-feedback-warning-bg); border-color: var(--color-feedback-warning-border); color: var(--color-feedback-warning-fg); }
+.sb-summary-chip > svg {
+  box-sizing: content-box; padding: 10px; border-radius: var(--radius-control);
+  background: var(--color-feedback-info-bg); color: var(--color-feedback-info-icon);
+}
+.sb-summary-chip[data-tone='warning'] { border-color: var(--color-feedback-warning-border); color: var(--color-feedback-warning-fg); }
+.sb-summary-chip[data-tone='warning'] > svg { background: var(--color-feedback-warning-bg); color: var(--color-feedback-warning-icon); }
 
 .sb-tel-big {
   display: inline-flex; align-items: center; gap: var(--space-2);

@@ -2,7 +2,7 @@
 // offline banner and <main>. Layout + wiring only; features plug in through STAFF_FEATURES.
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import './shell.css';
-import { Button, Icon, OfflineBanner, PageTitle } from '../../ui/index.ts';
+import { Button, Icon, OfflineBanner, PageTitle, type IconName } from '../../ui/index.ts';
 import { COPY, ROLE_LABEL } from '../copy/messages.th.ts';
 import { STAFF_FEATURES } from '../features/index.ts';
 import { Link, navigate, useLocation } from '../router.tsx';
@@ -11,14 +11,14 @@ import { startLive } from '../state/live.ts';
 import { useOnline } from '../state/resource.ts';
 import { useSession } from '../state/session.tsx';
 
-const NAV: readonly { to: string; label: string; ownerOnly?: boolean; match: (p: string) => boolean }[] = [
-  { to: '/staff', label: 'ตารางห้อง', match: (p) => p === '/staff' || p.startsWith('/staff/bookings') },
-  { to: '/staff/queues', label: 'งานรอติดตาม', match: (p) => p === '/staff/queues' },
-  { to: '/staff/closed-dates', label: 'วันปิดร้าน', match: (p) => p === '/staff/closed-dates' },
-  { to: '/staff/users', label: 'บัญชีพนักงาน', ownerOnly: true, match: (p) => p === '/staff/users' },
+const NAV: readonly { to: string; label: string; icon: IconName; ownerOnly?: boolean; match: (p: string) => boolean }[] = [
+  { to: '/staff', label: 'ตารางห้อง', icon: 'grid', match: (p) => p === '/staff' || p.startsWith('/staff/bookings') },
+  { to: '/staff/queues', label: 'งานรอติดตาม', icon: 'list', match: (p) => p === '/staff/queues' },
+  { to: '/staff/closed-dates', label: 'วันปิดร้าน', icon: 'calendarX', match: (p) => p === '/staff/closed-dates' },
+  { to: '/staff/users', label: 'บัญชีพนักงาน', icon: 'users', ownerOnly: true, match: (p) => p === '/staff/users' },
 ];
 
-type NavItem = { to: string; label: string; current: boolean };
+type NavItem = { to: string; label: string; icon: IconName; current: boolean };
 
 /** Closes a popover on Escape (focus back to its button) and on a pointer down outside it. */
 function useDismiss(open: boolean, close: () => void, btn: RefObject<HTMLButtonElement | null>, panel: RefObject<HTMLElement | null>) {
@@ -69,7 +69,30 @@ function AccountBody({ onNavigate }: { onNavigate: () => void }) {
   );
 }
 
-/** Wide screens (>= 840px): the account button with name and role. */
+/** Wide screens (>= 1024px): the side navigation with the brand and the page links (with icons). */
+function SideNav({ items }: { items: readonly NavItem[] }) {
+  return (
+    <aside className="ui-sidenav staff-sidebar staff-wide-only u-on-inverse" aria-label="แถบนำทาง">
+      <Link to="/staff" className="ui-brand">
+        <span className="ui-brand__mark" aria-hidden="true"><Icon name="calendar" size={22} /></span>
+        {COPY.appName} · ร้าน
+      </Link>
+      {items.length ? (
+        <nav aria-label="เมนูร้าน" className="ui-sidenav__section">
+          <span className="ui-sidenav__caption" aria-hidden="true">เมนู</span>
+          {items.map((n) => (
+            <Link key={n.to} to={n.to} className="ui-sidenav__link" aria-current={n.current ? 'page' : undefined}>
+              <Icon name={n.icon} />
+              {n.label}
+            </Link>
+          ))}
+        </nav>
+      ) : null}
+    </aside>
+  );
+}
+
+/** Wide screens (>= 1024px): the account button with name and role. */
 function AccountMenu({ className }: { className?: string }) {
   const { user } = useSession();
   const [open, setOpen] = useState(false);
@@ -106,7 +129,7 @@ function AccountMenu({ className }: { className?: string }) {
 }
 
 /**
- * Narrow screens (< 840px): one "เมนู" button holds the page links and the account, so the header stays one row
+ * Narrow screens (< 1024px): one "เมนู" button holds the page links and the account, so the header stays one row
  * (brand · feature items · เมนู) instead of wrapping to three rows at 390px.
  */
 function CompactMenu({ items, className }: { items: readonly NavItem[]; className?: string }) {
@@ -184,8 +207,8 @@ export function StaffShell({ route, children }: { route: RouteDef; children: Rea
   const active = STAFF_FEATURES.filter((f) => status === 'authenticated' && f.enabled(features));
   const ready = route.public || (status === 'authenticated' && (!user?.mustChangePassword || route.pattern === '/staff/password'));
   const navItems: NavItem[] = [
-    ...NAV.filter((n) => !n.ownerOnly || user?.role === 'OWNER').map((n) => ({ to: n.to, label: n.label, current: n.match(loc.pathname) })),
-    ...active.flatMap((f) => f.navLinks ?? []).map((n) => ({ to: n.to, label: n.label, current: loc.pathname === n.to })),
+    ...NAV.filter((n) => !n.ownerOnly || user?.role === 'OWNER').map((n) => ({ to: n.to, label: n.label, icon: n.icon, current: n.match(loc.pathname) })),
+    ...active.flatMap((f) => f.navLinks ?? []).map((n) => ({ to: n.to, label: n.label, icon: 'settings' as IconName, current: loc.pathname === n.to })),
   ];
 
   let body: ReactNode;
@@ -201,16 +224,9 @@ export function StaffShell({ route, children }: { route: RouteDef; children: Rea
       </div>
     </header>
   ) : (
-    <header className="ui-header ui-header--inverse u-on-inverse">
+    <header className="ui-header ui-header--inverse ui-header--adaptive u-on-inverse staff-topbar">
       <div className="ui-header__inner">
-        <Link to="/staff" className="ui-brand"><Icon name="calendar" size={28} />{COPY.appName} · ร้าน</Link>
-        {ready ? (
-          <nav aria-label="เมนูร้าน" className="ui-nav staff-wide-only">
-            {navItems.map((n) => (
-              <Link key={n.to} to={n.to} className="ui-nav__link" aria-current={n.current ? 'page' : undefined}>{n.label}</Link>
-            ))}
-          </nav>
-        ) : null}
+        <Link to="/staff" className="ui-brand staff-narrow-only"><Icon name="calendar" size={28} />{COPY.appName} · ร้าน</Link>
         <div className="ui-row staff-header__right">
           {ready ? active.map((f) => (f.HeaderItem ? <f.HeaderItem key={f.id} /> : null)) : null}
           <AccountMenu className="staff-wide-only" />
@@ -223,6 +239,7 @@ export function StaffShell({ route, children }: { route: RouteDef; children: Rea
   const content = (
     <>
       <a className="ui-skip" href="#main">ข้ามไปเนื้อหาหลัก</a>
+      {route.bare ? null : <SideNav items={ready ? navItems : []} />}
       {header}
       <main id="main" className="ui-page staff-main">
         {!online ? <OfflineBanner text={COPY.offlineStaff} /> : null}

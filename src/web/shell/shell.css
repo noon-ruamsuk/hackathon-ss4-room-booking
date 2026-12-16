@@ -6,9 +6,9 @@
 .staff-account__body { padding: var(--space-4); }
 @media (min-width: 600px) { .staff-account__menu { width: 280px; } }
 
-/* Header: links + account inline from 840px; below that one "เมนู" button holds them (one header row). */
+/* >= 1024px: side navigation + top bar (bell, account). Below: one header row with a "เมนู" button. */
 .staff-narrow-only { display: none; }
-@media (max-width: 839.98px) {
+@media (max-width: 1023.98px) {
   .staff-wide-only { display: none; }
   .staff-narrow-only { display: block; }
   .ui-header__inner { flex-wrap: nowrap; }
@@ -21,6 +21,12 @@
 .staff-menu__nav { display: flex; flex-direction: column; padding: var(--space-2) var(--space-4); }
 .staff-menu__link { justify-content: flex-start; }
 @media (max-width: 359.98px) { .ui-header__inner .ui-brand { font-size: var(--font-size-md); } }
+@media (min-width: 1024px) {
+  .staff-sidebar { position: fixed; inset-block: 0; left: 0; width: var(--size-sidebar); overflow-y: auto; z-index: var(--z-sticky); }
+  .staff-topbar { margin-left: var(--size-sidebar); }
+  .staff-topbar .ui-header__inner { max-width: none; justify-content: flex-end; }
+  .staff-main { margin-left: var(--size-sidebar); margin-right: 0; width: calc(100% - var(--size-sidebar)); max-width: none; }
+}
 @media (max-width: 359.98px) {
   .staff-menu__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }

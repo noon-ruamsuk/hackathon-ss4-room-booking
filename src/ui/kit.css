@@ -23,13 +23,14 @@
   background: var(--color-bg-surface);
   border: 1px solid var(--color-border-decorative);
   border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
   padding: var(--card-pad);
   min-width: 0;
   display: flex; flex-direction: column; gap: var(--space-4);
 }
 .ui-card__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); min-width: 0; }
 .ui-card--flush { padding: 0; overflow: hidden; }
-.ui-card--subtle { background: var(--color-bg-page); border-color: transparent; }
+.ui-card--subtle { background: var(--color-bg-page); border-color: transparent; box-shadow: none; }
 
 /* ---------- Buttons ---------- */
 .ui-btn-wrap { display: inline-flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
@@ -365,6 +366,32 @@
 .ui-nav { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .ui-nav__link { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--size-target-min); padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); text-decoration: none; font-weight: var(--font-weight-semibold); }
 .ui-nav__link[aria-current='page'] { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 2px; }
+
+/* ---------- Side navigation (staff, wide screens) ---------- */
+.ui-sidenav { background: var(--color-bg-inverse); color: var(--color-text-inverse); display: flex; flex-direction: column; gap: var(--space-5); padding: var(--space-4) var(--space-3); }
+.ui-sidenav .ui-brand { padding-inline: var(--space-2); font-size: var(--font-size-md); color: var(--color-text-inverse); }
+.ui-sidenav .ui-brand__mark { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: var(--radius-control); background: var(--color-sidenav-active-bg); color: var(--color-sidenav-active-fg); flex: none; }
+.ui-sidenav__section { display: flex; flex-direction: column; gap: var(--space-1); border-top: 1px solid var(--color-sidenav-divider); padding-top: var(--space-4); }
+.ui-sidenav__caption { padding-inline: var(--space-3); font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); letter-spacing: 0.06em; color: var(--color-sidenav-fg); }
+.ui-sidenav__link {
+  display: flex; align-items: center; gap: var(--space-3); min-height: var(--size-target-min);
+  padding: var(--space-2) var(--space-3); border-radius: var(--radius-control);
+  color: var(--color-sidenav-fg); text-decoration: none; font-weight: var(--font-weight-medium);
+  transition: background-color var(--motion-duration-fast) var(--motion-easing);
+}
+.ui-sidenav a.ui-sidenav__link { color: var(--color-sidenav-fg); }
+@media (hover: hover) { .ui-sidenav a.ui-sidenav__link:hover { background: var(--color-sidenav-bg-hover); color: var(--color-sidenav-fg-hover); } }
+.ui-sidenav a.ui-sidenav__link[aria-current='page'] { background: var(--color-sidenav-active-bg); color: var(--color-sidenav-active-fg); font-weight: var(--font-weight-semibold); }
+.ui-sidenav :focus-visible { outline-color: var(--color-focus-ring-inverse); }
+
+/* Staff header that is the dark bar on narrow screens and a light top bar beside the side navigation (>= 1024px). */
+@media (min-width: 1024px) {
+  .ui-header--adaptive { background: var(--color-bg-surface); color: var(--color-text-primary); border-bottom-color: var(--color-border-decorative); }
+  .ui-header--adaptive a { color: var(--color-text-link); }
+  .ui-header--adaptive :focus-visible { outline-color: var(--color-focus-ring); }
+  .ui-header--adaptive .ui-btn--on-inverse { color: var(--color-action-secondary-fg); border-color: var(--color-border-default); }
+  .ui-header--adaptive .ui-btn--icon.ui-btn--on-inverse { border-color: transparent; }
+}
 .ui-skip { position: absolute; left: var(--space-2); top: -100px; z-index: var(--z-toast); background: var(--color-bg-surface); color: var(--color-text-link); padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); }
 .ui-skip:focus { top: var(--space-2); }
 

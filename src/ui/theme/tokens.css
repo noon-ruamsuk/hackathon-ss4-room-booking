@@ -1,44 +1,45 @@
 /*
  * Design tokens (docs/ux-guidelines.md §1, §2, §4, §6, §12; docs/ux-flows.md §2.6).
+ * Theme "ERP teal" (16 Dec 2569): cool grey page, white cards with soft shadow, deep navy staff frame, teal accent.
  * The ONLY place in the app with raw colour values. Names are semantic; one block per theme.
  * Screens and TSX reference var(--…) only.
  */
 :root {
   /* ---- surfaces and text ---- */
-  --color-bg-page: #F5F6F8;
+  --color-bg-page: #F3F5F8;
   --color-bg-surface: #FFFFFF;
   --color-bg-surface-raised: #FFFFFF;
-  --color-bg-subtle: #EEF0F3;
-  --color-bg-board: #FAFBFC;
-  --color-bg-inverse: #17191C;
-  --color-bg-info-soft: #EEF3FF;
-  --color-bg-unread: #EFF6FF;
-  --color-text-primary: #17191C;
-  --color-text-secondary: #4B5563;
+  --color-bg-subtle: #EEF1F5;
+  --color-bg-board: #FFFFFF;
+  --color-bg-inverse: #0F1B2D;
+  --color-bg-info-soft: #E8F5F2;
+  --color-bg-unread: #E8F5F2;
+  --color-text-primary: #101828;
+  --color-text-secondary: #475467;
   --color-text-disabled: #5B6470;
   --color-text-inverse: #FFFFFF;
-  --color-text-link: #1D4ED8;
-  --color-text-link-hover: #1E3A8A;
-  --color-border-decorative: #E2E5EA;
-  --color-border-default: #E2E5EA;
-  --color-border-control: #6B7280;
-  --color-border-strong: #17191C;
-  --color-focus-ring: #1D4ED8;
+  --color-text-link: #0F766E;
+  --color-text-link-hover: #134E4A;
+  --color-border-decorative: #E4E7EC;
+  --color-border-default: #E4E7EC;
+  --color-border-control: #667085;
+  --color-border-strong: #101828;
+  --color-focus-ring: #0F766E;
   --color-focus-ring-inverse: #FFFFFF;
   --color-focus-ring-offset: #FFFFFF;
-  --color-skeleton: #E3E7ED;
-  --color-scrim: rgb(23 25 28 / 0.48);
+  --color-skeleton: #E4E8EE;
+  --color-scrim: rgb(16 24 40 / 0.48);
 
   /* ---- actions ---- */
-  --color-action-primary-bg: #1D4ED8;
-  --color-action-primary-bg-hover: #1E40AF;
-  --color-action-primary-bg-pressed: #1E3A8A;
+  --color-action-primary-bg: #0F766E;
+  --color-action-primary-bg-hover: #115E59;
+  --color-action-primary-bg-pressed: #134E4A;
   --color-action-primary-fg: #FFFFFF;
   --color-action-secondary-bg: #FFFFFF;
-  --color-action-secondary-bg-hover: #F5F6F8;
-  --color-action-secondary-bg-pressed: #EEF0F3;
-  --color-action-secondary-fg: #17191C;
-  --color-action-secondary-border: #6B7280;
+  --color-action-secondary-bg-hover: #F3F5F8;
+  --color-action-secondary-bg-pressed: #EEF1F5;
+  --color-action-secondary-fg: #101828;
+  --color-action-secondary-border: #667085;
   --color-action-danger-bg: #B42318;
   --color-action-danger-bg-hover: #912018;
   --color-action-danger-bg-pressed: #7A1A14;
@@ -46,16 +47,16 @@
   --color-action-danger-fg-on: #FFFFFF;
   --color-action-disabled-bg: #EEF0F3;
   --color-action-disabled-fg: #5B6470;
-  --color-action-selected-bg: #17191C;
+  --color-action-selected-bg: #0F766E;
   --color-action-selected-fg: #FFFFFF;
 
   /* ---- slots (customer picker, availability board) ---- */
   --color-slot-free-bg: #FFFFFF;
   --color-slot-free-fg: #14532D;
   --color-slot-free-border: #166534;
-  --color-slot-selected-bg: #1D4ED8;
+  --color-slot-selected-bg: #0F766E;
   --color-slot-selected-fg: #FFFFFF;
-  --color-slot-selected-border: #1E3A8A;
+  --color-slot-selected-border: #134E4A;
   --color-slot-booked-bg: #E5E7EB;
   --color-slot-booked-fg: #374151;
   --color-slot-booked-border: #6B7280;
@@ -114,6 +115,14 @@
   --color-status-closed-day-fg: #374151;
   --color-status-closed-day-border: #6B7280;
 
+  /* ---- staff side navigation (on the inverse frame) ---- */
+  --color-sidenav-fg: #CBD5E1;
+  --color-sidenav-fg-hover: #FFFFFF;
+  --color-sidenav-bg-hover: #1C2B40;
+  --color-sidenav-active-bg: #0F766E;
+  --color-sidenav-active-fg: #FFFFFF;
+  --color-sidenav-divider: #24344A;
+
   /* ---- feedback ---- */
   --color-feedback-success-bg: #DCFCE7;
   --color-feedback-success-fg: #14532D;
@@ -128,10 +137,10 @@
   --color-feedback-error-text: #B42318;
   --color-feedback-error-border: #B42318;
   --color-feedback-error-icon: #B42318;
-  --color-feedback-info-bg: #EEF3FF;
-  --color-feedback-info-fg: #1E3A8A;
-  --color-feedback-info-border: #1D4ED8;
-  --color-feedback-info-icon: #1D4ED8;
+  --color-feedback-info-bg: #E8F5F2;
+  --color-feedback-info-fg: #134E4A;
+  --color-feedback-info-border: #0F766E;
+  --color-feedback-info-icon: #0F766E;
   --color-badge-count-bg: #B42318;
   --color-badge-count-fg: #FFFFFF;
 
@@ -167,12 +176,12 @@
 
   /* ---- shape and elevation ---- */
   --radius-chip: 8px;
-  --radius-control: 8px;
-  --radius-card: 12px;
-  --radius-dialog: 16px;
+  --radius-control: 10px;
+  --radius-card: 16px;
+  --radius-dialog: 20px;
   --radius-pill: 999px;
   --border-width-status: 2px;
-  --shadow-card: none;
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.08);
   --shadow-bar: 0 -2px 8px rgb(23 25 28 / 0.08);
   --shadow-drawer: -4px 0 24px rgb(23 25 28 / 0.16);
   --shadow-toast: 0 4px 16px rgb(23 25 28 / 0.16);
@@ -190,6 +199,7 @@
   --size-drawer: 480px;
   --size-dialog: 560px;
   --size-popover: 380px;
+  --size-sidebar: 248px;
 
   /* ---- layers ---- */
   --z-sticky: 10;
