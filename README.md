@@ -2,7 +2,40 @@
 
 เว็บจองห้องประชุม 4 ห้องสำหรับลูกค้าและพนักงาน สร้างจาก requirement ของ Hackathon SS1 (SA-MR-001)
 
-> สถานะ: กำลังพัฒนา วิธีติดตั้งและรันจะเพิ่มเมื่อโครงโปรเจกต์พร้อม
+- **เว็บจริง:** https://ss4.zenesta.org (ลูกค้า `/book`, ตรวจสถานะ `/status`, พนักงาน `/staff/login`)
+- **Stack:** Cloudflare Workers + Durable Object (SQLite) · Hono · React 19 + Vite · TypeScript · Bun
+- **วิธี deploy:** [docs/deploy.md](docs/deploy.md)
+
+## รันในเครื่อง
+
+ต้องมี [Bun](https://bun.sh) 1.4 ขึ้นไป ไม่ต้องมีบัญชี Cloudflare และไม่ต้องลงฐานข้อมูล (wrangler จำลอง Durable Object ในเครื่อง)
+
+```bash
+bun install
+cp .dev.vars.example .dev.vars     # ค่าสำหรับเครื่องตัวเอง ห้าม commit
+bun run dev                        # API: http://127.0.0.1:8787 · เว็บ: http://localhost:5173
+```
+
+- เปิด http://localhost:5173/book เพื่อจองแบบลูกค้า
+- เปิด http://localhost:5173/staff/login แล้วเข้าด้วย `OWNER_USERNAME` / `OWNER_INITIAL_PASSWORD` จาก `.dev.vars` ระบบจะให้เปลี่ยนรหัสครั้งแรก
+- ข้อมูลตัวอย่าง: ตั้ง `SEED_DEMO_DATA=1` (ใน `wrangler.jsonc` หรือ `.dev.vars`) ตอนฐานข้อมูลยังว่าง ระบบจะใส่การจองตัวอย่างให้ (`src/services/seed-demo.ts` ชื่อและเบอร์เป็นข้อมูลสมมติ)
+- รันแบบเดียวกับ production (build แล้วเสิร์ฟจาก Worker): `bun run preview` แล้วเปิด http://127.0.0.1:8787
+
+## โครงสร้าง
+
+แยกเป็นชั้น และ `bun run lint:layers` บังคับทิศทางการ import ตาม [domain-contract.md](docs/domain-contract.md) §2.1
+
+| โฟลเดอร์ | หน้าที่ |
+|---|---|
+| `src/domain/` | กฎธุรกิจล้วน ไม่มี UI ไม่มี I/O: เวลาทำการ, slot 30 นาที, buffer ทำความสะอาด, จองล่วงหน้า 30 วัน, สถานะการจอง |
+| `src/contracts/` | ชนิดข้อมูลของ API ที่ server และเว็บใช้ร่วมกัน |
+| `src/data/`, `src/services/`, `src/store/` | SQL, use case และ Durable Object ที่ถือข้อมูลทั้งหมด |
+| `src/api/` | Hono routes, auth, ความปลอดภัย (header, rate limit, ตรวจ origin) |
+| `src/ui/` | component kit และ design token: ที่เดียวที่กำหนดหน้าตา |
+| `src/pages/`, `src/web/` | หน้าจอ (layout + wiring) และ router/state ของเว็บ |
+| `src/services/seed-demo.ts` | ข้อมูลตัวอย่าง (mock data) แยกจาก logic เปิดด้วย `SEED_DEMO_DATA=1` |
+
+เอกสารประกอบ: [traceability.md](docs/traceability.md) (requirement → หน้าจอ/กฎ/เทสต์), [ux-flows.md](docs/ux-flows.md), [ux-guidelines.md](docs/ux-guidelines.md)
 
 ## การทดสอบ
 
@@ -11,6 +44,8 @@
 | `bun run typecheck` | ชนิดข้อมูลของ server, web และไฟล์ทดสอบ |
 | `bun run lint:layers` | กฎการ import ระหว่างชั้น (`docs/domain-contract.md` §2.1) |
 | `bun run test` | unit และ integration (Vitest บน workerd) |
+| `bun run test:smoke` | ตรวจเว็บจริงแบบอ่านอย่างเดียว (ใช้ใน pipeline หลัง deploy) |
+| `bun run test:postdeploy` | ชุดตรวจหลังขึ้นระบบบนเว็บจริง (ดู `tests/postdeploy/`) |
 | `bun run test:e2e` | Playwright บนระบบจริง: build แล้วเปิด `wrangler dev` 2 ตัว (`:8790` เปิดโหมดทดสอบ, `:8791` ปิด) |
 
 - ก่อนรัน E2E ครั้งแรก: `bunx playwright install --with-deps chromium`

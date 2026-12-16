@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "concurrently -k -n api,web \"wrangler dev --port 8787\" \"vite\"",
+    "dev": "mkdir -p dist/web && concurrently -k -n api,web \"wrangler dev --port 8787\" \"vite\"",
     "typecheck": "wrangler types --strict-vars=false && tsc -p tsconfig.server.json && tsc -p tsconfig.web.json && tsc -p tsconfig.tools.json",
     "build": "bun run typecheck && vite build",
     "preview": "bun run build && wrangler dev",
