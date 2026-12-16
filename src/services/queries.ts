@@ -2,7 +2,7 @@
 // the same committed state (§2.7).
 import type {
   ApprovalQueueEntry, BookingDetailResponse, CallQueueEntry, ClosedDateView, MetaResponse, PublicScheduleResult, ScheduleCounts,
-  StaffBookingView, StaffScheduleResponse, WorkQueuesResponse,
+  CustomerSuggestion, StaffBookingView, StaffScheduleResponse, WorkQueuesResponse,
 } from '../contracts/api-types.ts';
 import { validateLookupRequest, matchesPhoneLast4 } from '../domain/booking-rules.ts';
 import { BOOKING_RULES } from '../domain/config.ts';
@@ -14,6 +14,7 @@ import { allowedActions } from '../domain/transitions.ts';
 import type { Actor, Booking, InstantMs, LocalDate, ScheduleAudience, ScheduleSnapshot } from '../domain/types.ts';
 import {
   getBooking, getBookingByPublicRef, getBookingsByIds, listBookingsOnDate, listCallQueueCandidates, listPendingApproval,
+  searchCustomers as searchCustomerRows,
 } from '../data/repos/bookings.ts';
 import { listEventsByBooking } from '../data/repos/booking-events.ts';
 import { claimsOnDate } from '../data/repos/claims.ts';
@@ -117,6 +118,28 @@ export function getWorkQueues(deps: ServiceDeps, actor: Actor, now: InstantMs): 
     }));
     return { callQueue: calls, approvalQueue: approvals };
   });
+}
+
+const CUSTOMER_QUERY_MIN = 2;
+const CUSTOMER_QUERY_MAX = 60;
+const CUSTOMER_SUGGESTIONS = 8;
+
+/**
+ * Past customers for the staff "ชื่อผู้จอง" suggestions: name contains q, or (q has 3+ digits) phone contains those digits.
+ * Staff-only (the caller resolves the session). q shorter than 2 characters returns nothing; longer than 60 is cut.
+ */
+export function searchCustomers(deps: ServiceDeps, rawQ: unknown): CustomerSuggestion[] {
+  const q = (typeof rawQ === 'string' ? rawQ : '').trim().slice(0, CUSTOMER_QUERY_MAX);
+  if (q.length < CUSTOMER_QUERY_MIN) return [];
+  const digits = q.replace(/\D/g, '');
+  return inReadTransaction(deps.storage, (sql) =>
+    searchCustomerRows(sql, q, digits.length >= 3 ? digits : null, CUSTOMER_SUGGESTIONS).map((r) => ({
+      customerName: r.customer_name,
+      phone: r.phone,
+      lineContact: r.line_contact,
+      bookings: r.bookings,
+      lastBookedAt: r.last_at,
+    })));
 }
 
 export function getBookingDetail(deps: ServiceDeps, actor: Actor, bookingId: number, now: InstantMs): Omit<BookingDetailResponse, 'serverNow'> {

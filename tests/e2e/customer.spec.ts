@@ -27,7 +27,7 @@ test.describe('customer booking', () => {
     await expect(page.getByTestId('date-option-2026-12-15')).toBeVisible();
 
     // Manual date input picks a date on a later page.
-    await page.getByTestId('date-input').fill('2026-12-23');
+    await page.getByTestId('date-input').fill('23/12/2569');
     await expect(page.getByTestId('date-option-2026-12-23')).toBeChecked();
 
     await pick(page, 'room-option-B');
@@ -104,7 +104,9 @@ test.describe('customer booking', () => {
     await expect(summary).toContainText('กรุณากรอกชื่อผู้จอง');
     await expect(summary).toContainText('เบอร์โทรต้องเป็นตัวเลข 9–10 หลัก');
     await expect(summary).toContainText('จำนวนผู้ใช้ห้องต้องเป็นตัวเลข');
-    await page.getByTestId('field-partySize').fill('abc');
+    // The field is a number input (letters can't be typed), so a fraction is the remaining bad format.
+    await expect(page.getByTestId('field-partySize')).toHaveAttribute('type', 'number');
+    await page.getByTestId('field-partySize').fill('2.5');
     await page.getByTestId('submit-booking').click();
     await expect(summary).toContainText('จำนวนผู้ใช้ห้องต้องเป็นตัวเลข');
 

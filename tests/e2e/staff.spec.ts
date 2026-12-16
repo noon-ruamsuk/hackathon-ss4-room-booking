@@ -204,6 +204,49 @@ test.describe('board and booking actions', () => {
   });
 });
 
+test.describe('form helpers', () => {
+  test('new booking: pick a past customer from the name suggestions (fills phone and LINE)', async ({ page }) => {
+    await freshStart(page);
+    await loginApi(page);
+    await apiStaffBooking(page.request, { roomId: 'A', date: '2026-12-16', start: '10:00', end: '11:00', ...customer({ customerName: 'คุณลูกค้าประจำ', phone: '0861112222', lineContact: 'regular-line' }) });
+    await page.goto('/staff/bookings/new?date=2026-12-17');
+    const name = page.getByTestId('nb-name');
+    await name.fill('ลูกค้าประ');
+    const option = page.getByTestId('nb-name-suggest-option');
+    await expect(option).toHaveCount(1);
+    await expect(option).toContainText('086 111 2222');
+    await expect(name).toHaveAttribute('aria-expanded', 'true');
+    await expectNoSeriousA11y(page, 'name suggestions open');
+    await name.press('ArrowDown');
+    await name.press('Enter');
+    await expect(name).toHaveValue('คุณลูกค้าประจำ');
+    await expect(page.getByTestId('nb-phone')).toHaveValue('0861112222');
+    await expect(page.getByTestId('nb-line')).toHaveValue('regular-line');
+    await expect(page.getByTestId('nb-name-suggest-list')).toBeHidden();
+    await expect(page.getByTestId('nb-party')).toHaveAttribute('type', 'number');
+  });
+
+  test('board date field shows the Buddhist year and picks from the calendar', async ({ page }) => {
+    await freshStart(page);
+    await loginApi(page);
+    await page.goto('/staff');
+    const input = page.getByTestId('board-date-input');
+    await expect(input).toHaveValue('15/12/2569');
+    // Typing in พ.ศ. moves the board.
+    await input.fill('18/12/2569');
+    await expect(page.getByTestId('board-date')).toContainText('18 ธ.ค. 2569');
+    // The calendar heads the month in พ.ศ. and a day click sets the date.
+    await page.getByTestId('board-date-input-calendar').click();
+    const panel = page.getByTestId('board-date-input-panel');
+    await expect(panel).toContainText('ธันวาคม 2569');
+    await expectNoSeriousA11y(page, 'date calendar open');
+    await panel.locator('[data-date="2026-12-21"]').click();
+    await expect(panel).toBeHidden();
+    await expect(input).toHaveValue('21/12/2569');
+    await expect(page.getByTestId('board-date')).toContainText('21 ธ.ค. 2569');
+  });
+});
+
 test.describe('approval (> 30 days)', () => {
   test('owner adds a booking 36 days ahead (pending), approves one and rejects another', async ({ page }) => {
     await freshStart(page);

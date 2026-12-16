@@ -8,16 +8,17 @@ import {
 } from '../../domain/index.ts';
 import type { CreateStaffBookingResponse, StaffScheduleResponse } from '../../contracts/api-types.ts';
 import {
-  Alert, Button, Card, Checkbox, ErrorSummary, Icon, PageTitle, RadioChips, TextAreaField, TextField, useToast, type SummaryItem,
+  Alert, Button, Card, Checkbox, ComboField, ErrorSummary, Icon, PageTitle, RadioChips, TextAreaField, TextField, useToast, type SummaryItem,
 } from '../../ui/index.ts';
 import { staffApi } from '../../web/api-client/index.ts';
 import { COPY, SOURCE_LABEL, fieldErrorText } from '../../web/copy/messages.th.ts';
-import { formatDate, formatTimeRange } from '../../web/format.ts';
+import { formatDate, formatPhone, formatTimeRange } from '../../web/format.ts';
 import { Link, navigate, useQueryState } from '../../web/router.tsx';
 import { useOnline } from '../../web/state/resource.ts';
 import { usePicker, type PickerValue } from '../shared/picker/usePicker.ts';
 import { StaffSlotPicker } from './booking/StaffSlotPicker.tsx';
 import { TOAST, mutationErrorText } from './booking/model.ts';
+import { useCustomerSuggest } from './booking/useCustomerSuggest.ts';
 import { useStaffMutation } from './booking/useStaffMutation.ts';
 import './booking/booking.css';
 
@@ -84,6 +85,17 @@ export default function NewBookingPage() {
   const today = model.serverNow ? todayOf(fromIso(model.serverNow)) : clientToday;
   const needsApproval = daysBetween(today, pick.date) > BOOKING_RULES.approvalRequiredBeyondDays;
   const busy = m.busy !== null;
+
+  const suggestions = useCustomerSuggest(form.customerName, online);
+  function pickCustomer(key: string) {
+    const c = suggestions.find((x) => `${x.customerName}|${x.phone}` === key);
+    if (!c) return;
+    setForm((f) => ({ ...f, customerName: c.customerName, phone: c.phone, lineContact: c.lineContact ?? f.lineContact }));
+    setErrors((e) => {
+      const { customerName: _n, phone: _p, lineContact: _l, ...rest } = e;
+      return rest;
+    });
+  }
 
   function set<K extends keyof Form>(k: K, v: Form[K]) {
     setForm((f) => ({ ...f, [k]: v }));
@@ -175,9 +187,19 @@ export default function NewBookingPage() {
             options={STAFF_SOURCES.map((s) => ({ value: s, label: SOURCE_LABEL[s] ?? s, testId: `nb-source-${s}` }))}
           />
         </div>
-        <TextField id={fid('customerName')} label="ชื่อผู้จอง" required value={form.customerName} maxLength={BOOKING_RULES.nameMaxLength + 20} autoComplete="off" error={errors.customerName} onChange={(e) => set('customerName', e.currentTarget.value)} data-testid="nb-name" />
+        <ComboField
+          id={fid('customerName')} label="ชื่อผู้จอง" required value={form.customerName} maxLength={BOOKING_RULES.nameMaxLength + 20}
+          hint="พิมพ์ชื่อหรือเบอร์อย่างน้อย 2 ตัว เพื่อเลือกลูกค้าที่เคยจอง (เติมเบอร์และ LINE ให้)"
+          error={errors.customerName} onChange={(e) => set('customerName', e.currentTarget.value)} data-testid="nb-name"
+          listLabel="ลูกค้าที่เคยจอง" testId="nb-name-suggest" onPick={pickCustomer}
+          options={suggestions.map((c) => ({
+            key: `${c.customerName}|${c.phone}`,
+            label: c.customerName,
+            detail: `${formatPhone(c.phone)}${c.lineContact ? ` · LINE ${c.lineContact}` : ''} · จอง ${c.bookings} ครั้ง`,
+          }))}
+        />
         <TextField id={fid('phone')} label="เบอร์โทร" required type="tel" inputMode="tel" autoComplete="off" hint="ตัวเลข 9–10 หลัก เช่น 0812345678" value={form.phone} error={errors.phone} onChange={(e) => set('phone', e.currentTarget.value)} data-testid="nb-phone" />
-        <TextField id={fid('partySize')} label="จำนวนผู้ใช้ห้อง (คน)" required inputMode="numeric" value={form.partySize} error={errors.partySize} onChange={(e) => set('partySize', e.currentTarget.value)} data-testid="nb-party" />
+        <TextField id={fid('partySize')} label="จำนวนผู้ใช้ห้อง (คน)" required type="number" min={1} max={BOOKING_RULES.maxPartySize} step={1} inputMode="numeric" value={form.partySize} error={errors.partySize} onChange={(e) => set('partySize', e.currentTarget.value)} data-testid="nb-party" />
         <TextField id={fid('lineContact')} label="LINE ID" required={false} value={form.lineContact} error={errors.lineContact} onChange={(e) => set('lineContact', e.currentTarget.value)} data-testid="nb-line" />
         <TextAreaField id={fid('notes')} label="หมายเหตุ" required={false} rows={3} value={form.notes} error={errors.notes} hint={`ไม่เกิน ${BOOKING_RULES.notesMaxLength} ตัวอักษร`} onChange={(e) => set('notes', e.currentTarget.value)} data-testid="nb-notes" />
         {needsApproval ? (

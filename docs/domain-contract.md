@@ -600,6 +600,7 @@ CREATE TABLE closed_date_events (           -- ประวัติการต
 |---|---|---|
 | `GET /api/staff/schedule?date=` (getSchedule) | – | `{ serverNow, schedule: ScheduleSnapshot(STAFF), closed:{date,reason}\|null, bookings:[StaffBookingView], counts:{callQueue, approvalQueue, notificationsUnread, notificationsUnreadCapped} }` · 2 ค่าหลังมาจาก §2.9.5 |
 | `GET /api/staff/queues` (getWorkQueues) | – | `{ serverNow, callQueue:[StaffBookingView & {releasable}], approvalQueue:[StaffBookingView & {overdue, businessMinutesWaiting, allowedActions}] }` · `allowedActions` คิดตามผู้เรียกด้วย serverNow (STAFF ได้ `approve: {allowed:false, reason:'FORBIDDEN'}`) |
+| `GET /api/staff/customers?q=` (searchCustomers) | – | `{ serverNow, customers:[{customerName, phone, lineContact, bookings, lastBookedAt}] }` ลูกค้าที่เคยจองซึ่งชื่อมี q หรือเบอร์มีเลขใน q (3 หลักขึ้นไป) หนึ่งแถวต่อชื่อ+เบอร์ ใหม่สุดก่อน สูงสุด 8 แถว q สั้นกว่า 2 ตัวได้รายการว่าง เฉพาะพนักงานที่ล็อกอิน (401 ถ้าไม่มี session) |
 | `GET /api/staff/bookings/:id` (getBookingDetail) | – | `{ serverNow, booking, events, allowedActions }` |
 | `POST /api/staff/bookings` | draft + `source` | เกิน 30 วันได้ PENDING (H17) |
 | `POST …/:id/approval` | `{ expectedVersion, decision }` | หลังเวลาเริ่มได้ `ALREADY_STARTED` (H17) |

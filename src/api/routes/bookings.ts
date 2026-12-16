@@ -1,6 +1,6 @@
 // Staff schedule, queues and booking commands (§2.6).
 import { Hono } from 'hono';
-import type { BookingDetailResponse, StaffScheduleResponse, WorkQueuesResponse } from '../../contracts/api-types.ts';
+import type { BookingDetailResponse, CustomerSearchResponse, StaffScheduleResponse, WorkQueuesResponse } from '../../contracts/api-types.ts';
 import type { BookingOperation, CreateBookingResult, MutationResult } from '../../store/rpc-types.ts';
 import { claimOf, requireOwner } from '../auth.ts';
 import { ALLOW, idempotencyKeyOf, optionalIdempotencyKeyOf, readJson } from '../body.ts';
@@ -20,6 +20,9 @@ bookingRoutes.get('/schedule', (c) =>
 
 bookingRoutes.get('/queues', (c) =>
   reply<Omit<WorkQueuesResponse, 'serverNow'>>(c, (s, m) => s.getWorkQueues(claimOf(c), m), (v) => ({ ...v })));
+
+bookingRoutes.get('/customers', (c) =>
+  reply<Omit<CustomerSearchResponse, 'serverNow'>>(c, (s, m) => s.searchCustomers(claimOf(c), m, c.req.query('q')), (v) => ({ ...v })));
 
 bookingRoutes.get('/bookings/:id', (c) => {
   const id = bookingIdOf(c);

@@ -15,7 +15,7 @@ export { Button, ButtonGroup, type ButtonProps, type ButtonVariant } from './But
 export { Card, CardHead } from './Card.tsx';
 export { Dialog, type DialogProps } from './Dialog.tsx';
 export { ErrorSummary, type SummaryItem } from './ErrorSummary.tsx';
-export { TextField, TextAreaField, SelectField, Checkbox } from './Field.tsx';
+export { TextField, TextAreaField, SelectField, Checkbox, DateField } from './Field.tsx';
 export { Icon, type IconName } from './Icon.tsx';
 export { LoadErrorPanel, StaleDataBanner, OfflineBanner, EmptyState, PageTitle, LiveRegion } from './Panels.tsx';
 export { Popover } from './Popover.tsx';
@@ -26,3 +26,5 @@ export { StickyBar } from './StickyBar.tsx';
 export { Switch } from './Switch.tsx';
 export { Tabs, TabPanel, SegmentedToggle, type TabItem } from './Tabs.tsx';
 export { ToastProvider, useToast, type ToastInput } from './Toast.tsx';
+export { ComboField, type ComboFieldProps, type ComboOption } from './Combo.tsx';
+export { ThaiDateInput, formatThaiDate, parseThaiDate, type ThaiDateInputProps } from './DateInput.tsx';

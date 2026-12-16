@@ -3,7 +3,7 @@
 // per attempt and resends the same key after OUTCOME_UNKNOWN ("ตรวจผลอีกครั้ง").
 import { useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react';
 import type { CreatePublicBookingRequest } from '../../contracts/api-types.ts';
-import { getEndOptions, getStartOptions, isReasonCode, isValidLocalDate, isValidLocalTime, type ReasonCode } from '../../domain/index.ts';
+import { BOOKING_RULES, getEndOptions, getStartOptions, isReasonCode, isValidLocalDate, isValidLocalTime, type ReasonCode } from '../../domain/index.ts';
 import { Alert, Button, Card, ErrorSummary, LoadErrorPanel, PageTitle, TextAreaField, TextField, type SummaryItem } from '../../ui/index.ts';
 import { publicApi, type ApiFail } from '../../web/api-client/index.ts';
 import { checkAll, checkField, clearDraft, FIELD_ORDER, keyForSubmit, loadDraft, saveDraft, saveResult, type DraftFields, type FieldErrors, type FieldName } from '../../web/booking/draft.ts';
@@ -197,7 +197,7 @@ export default function DetailsPage() {
         <TextField id={FIELD_ID('phone')} label={LABEL.phone} required type="tel" inputMode="tel" autoComplete="tel" value={fields.phone}
           hint="เช่น 0812345678 ร้านใช้เบอร์นี้โทรยืนยัน" readOnly={sending} error={touched.phone ? errors.phone : null}
           onChange={(e) => setField('phone', e.currentTarget.value)} onBlur={() => blur('phone')} data-testid="field-phone" />
-        <TextField id={FIELD_ID('partySize')} label={LABEL.partySize} required inputMode="numeric" value={fields.partySize}
+        <TextField id={FIELD_ID('partySize')} label={LABEL.partySize} required type="number" min={1} max={BOOKING_RULES.maxPartySize} step={1} inputMode="numeric" value={fields.partySize}
           readOnly={sending} error={touched.partySize ? errors.partySize : null}
           hint={room?.capacity != null ? `${room.displayName} จุได้ ${room.capacity} คน` : undefined}
           after={overCapacity && room ? (

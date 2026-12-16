@@ -1,5 +1,6 @@
 // Form fields: visible label above the control, "(จำเป็น)/(ไม่บังคับ)" as text, hint and error wired by
 // aria-describedby, aria-invalid on error (docs/ux-guidelines.md §9).
+import { ThaiDateInput, type ThaiDateInputProps } from './DateInput.tsx';
 import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 
 interface FieldFrameProps {
@@ -56,6 +57,18 @@ export function TextField({ label, required, hint, error, after, className, id, 
   return (
     <Frame label={label} required={required} hint={hint} error={error} after={after} className={className} ids={ids}>
       {trailing ? <div className="ui-input-row">{control}{trailing}</div> : control}
+    </Frame>
+  );
+}
+
+export type DateFieldProps = FieldFrameProps & Omit<ThaiDateInputProps, 'id' | 'describedBy' | 'invalid' | 'required' | 'className'> & { id?: string };
+
+/** Labelled Thai date field (พ.ศ. text + calendar); same frame as TextField. */
+export function DateField({ label, required, hint, error, after, className, id, ...date }: DateFieldProps) {
+  const ids = useFieldIds(id);
+  return (
+    <Frame label={label} required={required} hint={hint} error={error} after={after} className={className} ids={ids}>
+      <ThaiDateInput {...date} id={ids.id} required={required === true ? true : undefined} invalid={!!error} describedBy={describedBy(ids, hint, error)} />
     </Frame>
   );
 }

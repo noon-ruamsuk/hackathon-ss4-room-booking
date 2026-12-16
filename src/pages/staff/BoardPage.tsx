@@ -5,7 +5,7 @@ import { BOOKING_RULES, addDays, fromIso, isValidLocalDate, localTimeOf, minuteO
 import type { StaffBookingView, StaffScheduleResponse, WorkQueuesResponse } from '../../contracts/api-types.ts';
 import {
   Alert, Button, EmptyState, Icon, LoadErrorPanel, LoadingStatus, PageTitle, SegmentedToggle, Skeleton, StaleDataBanner,
-  TabPanel, Tabs, useDelayedSkeleton,
+  TabPanel, Tabs, ThaiDateInput, useDelayedSkeleton,
 } from '../../ui/index.ts';
 import { staffApi } from '../../web/api-client/index.ts';
 import { capCount, formatDate, timeOfIso } from '../../web/format.ts';
@@ -45,14 +45,13 @@ function DateBar({ date, today, onChange }: { date: LocalDate; today: LocalDate;
       <Button variant="secondary" iconOnly icon="chevronRight" aria-label="วันถัดไป" onClick={() => onChange(addDays(date, 1))} data-testid="board-next-day" />
       <Button variant="tertiary" inactive={date === today} onClick={() => onChange(today)} data-testid="board-today">วันนี้</Button>
       <label className="u-sr" htmlFor="board-date-input">ไปที่วันที่</label>
-      <input
+      <ThaiDateInput
         id="board-date-input"
-        className="ui-input sb-datebar__input"
-        type="date"
+        className="sb-datebar__input"
         value={date}
-        data-testid="board-date-input"
-        onChange={(e) => {
-          const v = e.currentTarget.value;
+        today={today}
+        testId="board-date-input"
+        onChange={(v) => {
           if (isValidLocalDate(v)) onChange(v);
         }}
       />

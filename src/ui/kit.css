@@ -446,3 +446,41 @@
 @media (prefers-reduced-motion: reduce) { .ui-flash, .ui-toast, .ui-dialog[open] { animation: none; } }
 
 .ui-tile__sub svg, .ui-row-inline svg { display: inline-block; vertical-align: -2px; }
+
+/* ---------- Combo (text field + suggestion list) ---------- */
+.ui-combo { position: relative; min-width: 0; }
+.ui-combo__list {
+  position: absolute; z-index: var(--z-popover); left: 0; right: 0; margin: var(--space-1) 0 0; padding: var(--space-1);
+  list-style: none; background: var(--color-bg-surface); border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-control); box-shadow: var(--shadow-toast); max-height: 320px; overflow-y: auto;
+}
+.ui-combo__list[hidden] { display: none; }
+.ui-combo__option {
+  display: flex; flex-direction: column; gap: 2px; min-height: var(--size-target-min); justify-content: center;
+  padding: var(--space-2) var(--space-3); border-radius: var(--radius-chip); cursor: pointer;
+}
+.ui-combo__option[aria-selected='true'] { background: var(--color-feedback-info-bg); outline: 2px solid var(--color-focus-ring); outline-offset: -2px; }
+@media (hover: hover) { .ui-combo__option:hover { background: var(--color-bg-subtle); } }
+.ui-combo__label { font-weight: var(--font-weight-semibold); overflow-wrap: anywhere; }
+.ui-combo__detail { font-size: var(--font-size-sm); color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+
+/* ---------- Thai date field (พ.ศ.) + month calendar ---------- */
+.ui-date { position: relative; min-width: 0; }
+.ui-date__input { font-variant-numeric: tabular-nums; }
+.ui-cal { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); overflow-y: auto; }
+.ui-cal__head { display: flex; align-items: center; gap: var(--space-1); }
+.ui-cal__title { flex: 1; text-align: center; font-size: var(--font-size-md); }
+.ui-cal__close { display: inline-flex; }
+@media (min-width: 600px) { .ui-cal__close { display: none; } }
+.ui-cal__grid { display: flex; flex-direction: column; gap: 2px; }
+.ui-cal__row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+.ui-cal__dow { text-align: center; font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); color: var(--color-text-secondary); padding-block: var(--space-1); }
+.ui-cal__day {
+  width: 100%; min-height: var(--size-target-min); border: 1px solid transparent; border-radius: var(--radius-control);
+  background: transparent; font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.ui-cal__day[data-today] { border-color: var(--color-border-control); font-weight: var(--font-weight-bold); }
+.ui-cal__day[aria-pressed='true'] { background: var(--color-action-selected-bg); color: var(--color-action-selected-fg); font-weight: var(--font-weight-bold); }
+.ui-cal__day[aria-disabled='true'] { color: var(--color-text-disabled); background: var(--color-bg-subtle); cursor: not-allowed; text-decoration: line-through; }
+@media (hover: hover) { .ui-cal__day:not([aria-disabled='true']):not([aria-pressed='true']):hover { background: var(--color-bg-subtle); } }
+.ui-cal__foot { display: flex; justify-content: flex-end; }

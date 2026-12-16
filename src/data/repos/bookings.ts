@@ -182,3 +182,26 @@ export function updateWithVersion(sql: SqlStorage, bookingId: number, expectedVe
 export function countBookings(sql: SqlStorage): number {
   return sql.exec<{ n: number }>('SELECT COUNT(*) AS n FROM bookings').one().n;
 }
+
+export type CustomerMatchRow = { customer_name: string; phone: string; line_contact: string | null; last_at: string; bookings: number };
+
+/**
+ * Past customers whose name or phone contains `needle` (case-insensitive for Latin letters), newest first.
+ * One row per (name, phone): the LINE contact is the one from their latest booking. LIKE wildcards are escaped.
+ */
+export function searchCustomers(sql: SqlStorage, needle: string, digits: string | null, limit: number): CustomerMatchRow[] {
+  const like = `%${needle.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
+  const phoneLike = digits ? `%${digits}%` : null;
+  return sql.exec<CustomerMatchRow>(
+    `SELECT b.customer_name, b.phone,
+            (SELECT x.line_contact FROM bookings x WHERE x.customer_name = b.customer_name AND x.phone = b.phone
+              ORDER BY x.created_at_utc DESC, x.booking_id DESC LIMIT 1) AS line_contact,
+            MAX(b.created_at_utc) AS last_at, MAX(b.booking_id) AS last_id, COUNT(*) AS bookings
+       FROM bookings b
+      WHERE b.customer_name LIKE ? ESCAPE '\\' OR (? IS NOT NULL AND b.phone LIKE ?)
+      GROUP BY b.customer_name, b.phone
+      ORDER BY last_at DESC, last_id DESC
+      LIMIT ?`,
+    like, phoneLike, phoneLike, limit,
+  ).toArray();
+}

@@ -5,7 +5,7 @@ import { DurableObject } from 'cloudflare:workers';
 import type {
   BookingDetailResponse, ClosedDateView, CreateClosedDateResponse, ListAuditResponse,
   ListNotificationsResponse, ListPushSubscriptionsResponse, MarkReadResponse, MetaResponse, PublicScheduleResult, PushPreferencesView, PushTestResponse,
-  ReopenClosedDateResponse, SessionUser, StaffBookingView, StaffScheduleResponse, StaffUserView,
+  CustomerSuggestion, ReopenClosedDateResponse, SessionUser, StaffBookingView, StaffScheduleResponse, StaffUserView,
   UnreadCountResponse, VapidKeyResponse, WorkQueuesResponse,
 } from '../contracts/api-types.ts';
 import { DomainException, type DomainError } from '../domain/errors.ts';
@@ -36,7 +36,7 @@ import {
 } from '../services/notifications/index.ts';
 import {
   getBookingDetail, getClosedDateImpact, getMeta as getMetaView, getPublicSchedule, getStaffSchedule, getWorkQueues,
-  listClosedDates, lookupBooking,
+  listClosedDates, lookupBooking, searchCustomers,
 } from '../services/queries.ts';
 import { enforceRateLimit } from '../services/rate-limit.ts';
 import { seedDemoData } from '../services/seed-demo.ts';
@@ -291,6 +291,10 @@ export class BookingStore extends DurableObject<AppEnv> {
 
   async getWorkQueues(claim: SessionClaim | null, meta: RequestMeta): Promise<RpcResult<Omit<WorkQueuesResponse, 'serverNow'>>> {
     return this.staff(claim, meta, {}, (s, _v, now) => getWorkQueues(this.deps, actorOf(s), now));
+  }
+
+  async searchCustomers(claim: SessionClaim | null, meta: RequestMeta, q: string | undefined): Promise<RpcResult<{ customers: CustomerSuggestion[] }>> {
+    return this.staff(claim, meta, {}, () => ({ customers: searchCustomers(this.deps, q) }));
   }
 
   async getBookingDetail(claim: SessionClaim | null, meta: RequestMeta, bookingId: number): Promise<RpcResult<Omit<BookingDetailResponse, 'serverNow'>>> {

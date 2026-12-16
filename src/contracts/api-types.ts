@@ -377,6 +377,20 @@ export interface WorkQueuesResponse extends WithServerNow {
   approvalQueue: ApprovalQueueEntry[];
 }
 
+/** One past customer for the staff "ชื่อผู้จอง" suggestions (GET /api/staff/customers?q=). */
+export interface CustomerSuggestion {
+  customerName: string;
+  phone: string;
+  lineContact: string | null;
+  bookings: number;
+  lastBookedAt: string;
+}
+
+/** GET /api/staff/customers?q= -> 200. q under 2 characters returns an empty list. */
+export interface CustomerSearchResponse extends WithServerNow {
+  customers: CustomerSuggestion[];
+}
+
 /** GET /api/staff/bookings/:id -> 200. allowedActions is computed with serverNow by the same domain guards. */
 export interface BookingDetailResponse extends WithServerNow {
   booking: StaffBookingView;

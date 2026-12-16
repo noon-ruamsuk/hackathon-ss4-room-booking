@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { fromIso, isValidLocalDate, todayOf } from '../../domain/index.ts';
 import type { ClosedDateView } from '../../contracts/api-types.ts';
 import {
-  Alert, Button, ButtonGroup, Card, Dialog, EmptyState, LoadErrorPanel, PageTitle, Skeleton, StaleDataBanner, TextField,
+  Alert, Button, ButtonGroup, Card, DateField, Dialog, EmptyState, LoadErrorPanel, PageTitle, Skeleton, StaleDataBanner, TextField,
   useDelayedSkeleton, useToast,
 } from '../../ui/index.ts';
 import { staffApi, type ApiFail } from '../../web/api-client/index.ts';
@@ -223,20 +223,20 @@ function AddClosedDate({ today, existing, ownerReason, onCreated }: {
       <Card>
         <form className="ui-stack" onSubmit={onSubmit} noValidate data-testid="closed-date-form">
           <h2 id="add-closed-title">ปิดรับจองวันพิเศษ</h2>
-          <TextField
+          <DateField
             id="closed-date"
             label="วันที่"
-            type="date"
             required
             min={today ?? undefined}
+            today={today ?? undefined}
             value={date}
             error={dateError}
-            onChange={(e) => {
-              setDate(e.currentTarget.value);
+            onChange={(v) => {
+              setDate(v);
               setAffected(null);
             }}
             hint={valid && !dateError ? formatDate(date) : 'เลือกวันจันทร์–เสาร์ ตั้งแต่วันนี้เป็นต้นไป'}
-            data-testid="closed-date-input"
+            testId="closed-date-input"
           />
           <TextField
             id="closed-reason"

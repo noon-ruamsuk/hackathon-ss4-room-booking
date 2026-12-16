@@ -2,7 +2,7 @@
 // date input with min/max and a Buddhist-era echo (docs/ux-flows.md §2.2 step 1).
 import { useEffect, useId, useState } from 'react';
 import { addDays, daysBetween, isValidLocalDate, type Channel, type LocalDate } from '../../../domain/index.ts';
-import { Button, OptionTiles, type TileOption } from '../../../ui/index.ts';
+import { Button, OptionTiles, ThaiDateInput, type TileOption } from '../../../ui/index.ts';
 import { reasonText } from '../../../web/copy/messages.th.ts';
 import { dayOfMonth, formatDate, formatDateLong, formatDayMonth, formatDayMonthYear, formatWeekdayShort } from '../../../web/format.ts';
 import { isOpenWeekday, lastBookableDate } from '../../../web/booking/slot-model.ts';
@@ -85,17 +85,17 @@ export function DateStrip({
       ) : null}
       <div className="picker-date__manual">
         <label htmlFor={`${id}-manual`} className="u-small">หรือกรอกวันที่เอง</label>
-        <input
+        <ThaiDateInput
           id={`${id}-manual`}
-          className="ui-input picker-date__input"
-          type="date"
+          className="picker-date__input"
           min={today}
           max={last}
+          today={today}
           value={manual}
-          aria-invalid={manualError ? true : undefined}
-          aria-describedby={`${id}-manual-hint${manualError ? ` ${id}-manual-err` : ''}`}
-          data-testid="date-input"
-          onChange={(e) => onManual(e.currentTarget.value)}
+          invalid={!!manualError}
+          describedBy={`${id}-manual-hint${manualError ? ` ${id}-manual-err` : ''}`}
+          testId="date-input"
+          onChange={onManual}
         />
         <span id={`${id}-manual-hint`} className="u-small u-muted">
           {channel === 'WEB' ? `จองผ่านเว็บได้ถึง ${formatDayMonthYear(last)} (ล่วงหน้า 30 วัน)` : `เลือกได้ถึง ${formatDayMonthYear(last)}`}

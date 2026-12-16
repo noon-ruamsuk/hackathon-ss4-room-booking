@@ -1,6 +1,6 @@
 // Typed API calls, one per route in contracts/api-types.ts. Pages call these; never fetch() directly.
 import type {
-  ApprovalRequest, BookingDetailResponse, BookingLookupRequest, BookingLookupResponse, BookingMutationResponse,
+  ApprovalRequest, BookingDetailResponse, BookingLookupRequest, CustomerSearchResponse, BookingLookupResponse, BookingMutationResponse,
   CancelRequest, ChangePasswordRequest, ClosedDateImpactResponse, CreateClosedDateRequest, CreateClosedDateResponse,
   CreatePublicBookingRequest, CreatePublicBookingResponse, CreatePushSubscriptionRequest, CreatePushSubscriptionResponse,
   CreateStaffBookingRequest, CreateStaffBookingResponse, CreateUserRequest, ListClosedDatesResponse,
@@ -32,6 +32,7 @@ export const staffApi = {
   schedule: (date: string) => api.get<StaffScheduleResponse>(`/api/staff/schedule?date=${enc(date)}`),
   queues: () => api.get<WorkQueuesResponse>('/api/staff/queues'),
   booking: (id: number) => api.get<BookingDetailResponse>(`/api/staff/bookings/${id}`),
+  customers: (q: string) => api.get<CustomerSearchResponse>(`/api/staff/customers?q=${enc(q)}`),
   createBooking: (body: CreateStaffBookingRequest, idempotencyKey: string) =>
     api.post<CreateStaffBookingResponse>('/api/staff/bookings', body, { idempotencyKey }),
   approval: (id: number, body: ApprovalRequest, idempotencyKey?: string) =>
