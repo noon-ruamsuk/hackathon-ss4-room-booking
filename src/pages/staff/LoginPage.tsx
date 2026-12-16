@@ -85,9 +85,16 @@ export default function LoginPage() {
             onChange={(e) => setPassword(e.currentTarget.value)}
             data-testid="login-password"
             trailing={
-              <Button variant="secondary" icon="eye" aria-pressed={show} onClick={() => setShow((v) => !v)} data-testid="login-show-password">
-                แสดงรหัสผ่าน
-              </Button>
+              <Button
+                variant="secondary"
+                icon={show ? 'eyeOff' : 'eye'}
+                iconOnly
+                aria-label={show ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}
+                title={show ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}
+                aria-controls="login-password"
+                onClick={() => setShow((v) => !v)}
+                data-testid="login-show-password"
+              />
             }
           />
           <Button type="submit" variant="primary" fullWidth loading={busy} loadingLabel="กำลังเข้าสู่ระบบ…" data-testid="login-submit">

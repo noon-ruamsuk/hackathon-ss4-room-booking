@@ -112,7 +112,10 @@
 .ui-input[aria-invalid='true'], .ui-select[aria-invalid='true'], .ui-textarea[aria-invalid='true'] { border: 2px solid var(--color-feedback-error-border); }
 .ui-input[readonly] { background: var(--color-bg-subtle); }
 .ui-input-row { display: flex; gap: var(--space-2); align-items: stretch; }
-.ui-input-row > .ui-input { flex: 1 1 auto; }
+.ui-input-row > .ui-input { flex: 1 1 auto; min-width: 0; }
+/* Controls beside an input keep their size and one line, so the input row never grows taller than one control. */
+.ui-input-row > :not(.ui-input) { flex: none; }
+.ui-input-row .ui-btn { white-space: nowrap; }
 .ui-checkbox { display: flex; align-items: flex-start; gap: var(--space-2); min-height: var(--size-target-min); padding-block: var(--space-2); cursor: pointer; }
 .ui-checkbox input { width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--color-action-primary-bg); flex: none; }
 
