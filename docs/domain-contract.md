@@ -32,7 +32,7 @@
 | FK แบบ immediate ผิดใน `transactionSync` | throw `SQLITE_CONSTRAINT_FOREIGNKEY` และ rollback | ใช้ได้ |
 | **FK แบบ `DEFERRABLE INITIALLY DEFERRED` ผิด** | **DO ถูก reset ทั้งตัว** ("rolled back to its last known good state") จับด้วย try/catch ไม่ได้ | **ห้ามใช้ deferred FK** เปลี่ยนเป็น FK ปกติและเรียงลำดับคำสั่งให้ถูก (ดู 2.7) |
 | `sql.exec("BEGIN")` | ถูกปฏิเสธ ต้องใช้ `transactionSync()` | ไม่มี BEGIN/COMMIT ในโค้ด |
-| PBKDF2-SHA256 100,000 / 600,000 รอบ | ทำงานได้ในเครื่อง | ใช้ 600,000 รอบตามคำแนะนำ OWASP ถ้า production โดน CPU limit ค่อยลด |
+| PBKDF2-SHA256 100,000 / 600,000 รอบ | ทำงานได้ในเครื่อง แต่ production จำกัดที่ 100,000 | ใช้ 100,000 รอบ (ดู R-DO2) |
 
 ## 2.1 โครงสร้างโฟลเดอร์และเจ้าของ
 
@@ -1188,7 +1188,7 @@ Playwright ตรวจไม่ได้ว่า OS แสดงแจ้ง�
    - seed ที่ขึ้นกับเวลาสาธิต: ใช้ `SEED_NOW` หรือ `APP_TEST_MODE` + `/__test__/clock`
    - ห้ามมี `await` ใน transaction: `transactionSync` บังคับอยู่แล้ว
    - **R-DO1** ทุกข้อมูลอยู่ใน DO ตัวเดียว ถ้าคำขอเยอะเกิน DO จะช้า สำหรับร้าน 4 ห้องไม่เป็นปัญหา
-   - **R-DO2** CPU ต่อคำขอของ DO บน Free plan ไม่ระบุในเอกสาร ต้องวัดเวลา hash รหัสผ่าน 600,000 รอบบน production จริงในขั้น 10
+   - **R-DO2 (เจอแล้ว 16 ธ.ค.)** runtime ของ Cloudflare บน production ไม่รับ PBKDF2 เกิน 100,000 รอบ (`NotSupportedError: iteration counts above 100000 are not supported`) แม้ workerd ในเครื่องรับ 600,000 ได้ deploy แรกจึงล้มตอน seed บัญชีเจ้าของ แก้เป็น 100,000 รอบ (สูงสุดที่ทำได้) ต่ำกว่าคำแนะนำ OWASP (600,000) ชดเชยด้วยรหัสอย่างน้อย 12 ตัว + blocklist, จำกัด 5 ครั้งต่อ 5 นาทีต่อ IP+username และสร้างบัญชีได้เฉพาะเจ้าของ hash เก็บจำนวนรอบไว้ จึงเพิ่มรอบได้เมื่อ platform รองรับ
    - **R-DO3** ห้าม deferred FK และห้ามปล่อยให้ข้อมูลผิด constraint หลังจบ transaction เพราะ DO จะ reset ทั้งตัว
    - ใช้ offset +7 คงที่ ซึ่งถูกเพราะไทยไม่มี DST และไม่ใช้ `Temporal` ใน domain เพราะยังไม่ได้ตรวจว่าเบราว์เซอร์เป้าหมายรองรับ
    - เบอร์และ LINE ของร้านใน config เป็นค่าตัวอย่าง (H22) ต้องเปลี่ยนก่อนใช้งานจริง

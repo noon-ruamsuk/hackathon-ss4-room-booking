@@ -1,7 +1,12 @@
-// Password hashing: WebCrypto PBKDF2-SHA256, 600,000 iterations, random 16-byte salt (docs/domain-contract.md
+// Password hashing: WebCrypto PBKDF2-SHA256, 100,000 iterations, random 16-byte salt (docs/domain-contract.md
 // membership section). Runs in the Durable Object, not the Worker (10 ms CPU). Format:
 // 'pbkdf2-sha256$<iterations>$<salt b64>$<hash b64>'. The iteration count is stored, so it can change later.
-export const PBKDF2_ITERATIONS = 600_000;
+// Cloudflare's production runtime rejects PBKDF2 above 100,000 iterations ("iteration counts above 100000 are not
+// supported"), although local workerd accepted 600,000 (found on the first deploy, 16 Dec 2569). OWASP suggests
+// 600,000 for PBKDF2-SHA256, so the gap is covered by: 12+ character passwords with a common-password blocklist,
+// 5 failed logins per 5 minutes per IP+username, and owner-only account creation (docs/domain-contract.md R-DO2).
+export const PBKDF2_MAX_ITERATIONS = 100_000;
+export const PBKDF2_ITERATIONS = PBKDF2_MAX_ITERATIONS;
 const HASH_BITS = 256;
 
 function b64(bytes: Uint8Array): string {
@@ -41,7 +46,7 @@ export async function verifyPassword(password: string, stored: string): Promise<
   const parts = stored.split('$');
   if (parts.length !== 4 || parts[0] !== 'pbkdf2-sha256') return false;
   const iterations = Number(parts[1]);
-  if (!Number.isInteger(iterations) || iterations < 1) return false;
+  if (!Number.isInteger(iterations) || iterations < 1 || iterations > PBKDF2_MAX_ITERATIONS) return false;
   const expected = unb64(parts[3] as string);
   const actual = await derive(password, unb64(parts[2] as string), iterations);
   return timingSafeEqual(actual, expected);

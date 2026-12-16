@@ -142,9 +142,9 @@ describe('password change and must-change gate (ID-04, ID-06)', () => {
     expect((await api('/api/staff/session', { body: { username: 'owner', password: 'A-brand-new-passphrase' } })).status).toBe(200);
   });
 
-  it('the stored hash is PBKDF2-SHA256 with 600000 iterations', async () => {
+  it('the stored hash is PBKDF2-SHA256 with 100000 iterations (production runtime limit)', async () => {
     const rows = await sqlAll<{ password_hash: string }>(`SELECT password_hash FROM staff WHERE staff_id = 'u-owner'`);
-    expect(rows[0]?.password_hash).toMatch(/^pbkdf2-sha256\$600000\$/);
+    expect(rows[0]?.password_hash).toMatch(/^pbkdf2-sha256\$100000\$/);
   });
 });
 

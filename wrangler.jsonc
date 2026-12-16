@@ -4,6 +4,9 @@
   "name": "ss4-room-booking",
   "main": "src/api/worker.ts",
   "compatibility_date": "2026-11-01",
+  // Only the custom domain is public: no *.workers.dev URL and no preview URLs.
+  "workers_dev": false,
+  "preview_urls": false,
   // No compatibility_flags: the app uses WebCrypto + fetch only (nodejs_compat is not needed).
 
   "durable_objects": {
@@ -23,7 +26,7 @@
     "FEATURE_NOTIFICATIONS": "1",
     "FEATURE_PUSH": "1",
     "APP_TEST_MODE": "0",
-    "SEED_DEMO_DATA": "0",
+    "SEED_DEMO_DATA": "1",
     "SEED_DEMO_STAFF": "0"
   },
 
@@ -32,8 +35,9 @@
   // There is deliberately no "secrets" block: with one, `wrangler dev` (4.x) loads ONLY the listed keys from
   // .dev.vars / --env-file and silently drops the optional ones, so push and demo staff never worked locally.
 
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
 
-  // Custom domain: the Lead binds it at deploy time. Keep commented until then.
-  // "routes": [{ "pattern": "ss4.zenesta.org", "custom_domain": true }]
+  // Route on the zone (docs/deploy.md §4). The proxied wildcard DNS record of zenesta.org already sends
+  // ss4.zenesta.org through Cloudflare, and the Universal SSL certificate covers *.zenesta.org.
+  "routes": [{ "pattern": "ss4.zenesta.org/*", "zone_name": "zenesta.org" }]
 }
