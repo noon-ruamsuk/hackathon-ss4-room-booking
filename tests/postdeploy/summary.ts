@@ -1,6 +1,7 @@
 // Markdown summary of the last post-deploy run (SS5 evidence "ตรวจหลังขึ้นระบบ").
 // Reads test-results-postdeploy/results.json (Playwright JSON reporter) and .postdeploy/state.json (refs ledger).
-// Usage: bun tests/postdeploy/summary.ts [out.md]   env: CF_VERSION_ID (Cloudflare version id; healthz does not expose it)
+// Usage: bun tests/postdeploy/summary.ts [out.md]
+// env: CF_VERSION_ID and DEPLOYED_COMMIT (from `wrangler deployments list`; healthz exposes neither)
 import { execSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
@@ -53,7 +54,8 @@ const lines = [
   `| เวลาเริ่ม | ${st.startTime} (UTC) |`,
   `| ใช้เวลา | ${(st.duration / 1000).toFixed(1)} วินาที |`,
   `| URL | ${baseUrl} |`,
-  `| commit | \`${sha}\` |`,
+  `| commit ที่ขึ้นระบบ | ${process.env['DEPLOYED_COMMIT'] ? `\`${process.env['DEPLOYED_COMMIT']}\` (จากข้อความ deployment ของ Cloudflare)` : 'ไม่ได้ระบุ'} |`,
+  `| commit ของชุดทดสอบ | \`${sha}\` |`,
   `| Cloudflare version id | ${process.env['CF_VERSION_ID'] ? `\`${process.env['CF_VERSION_ID']}\`` : 'ไม่ได้ระบุ (healthz ไม่เปิดเผย)'} |`,
   `| ผล | ผ่าน ${st.expected} · ไม่ผ่าน ${st.unexpected} · ข้าม ${st.skipped} · flaky ${st.flaky} |`,
   `| คำสั่ง | \`bun run test:postdeploy\` (รายงาน HTML: \`playwright-report-postdeploy/\`) |`,
@@ -63,6 +65,14 @@ const lines = [
   '| กลุ่ม | การทดสอบ | project | ผล | วินาที | หลักฐาน | หมายเหตุ |',
   '|---|---|---|---|---|---|---|',
   ...rows.map((r) => `| ${esc(r.group)} | ${esc(r.title)} | ${r.project} | ${r.status} | ${r.secs} | ${r.shots.map((s) => `[${basename(s, '.png')}](${s})`).join('<br>') || 'trace ใน HTML report'} | ${esc(r.notes.join('; '))} |`),
+  '',
+  '## กรณีที่ไม่ได้ทดสอบบน production',
+  '',
+  '| กรณี | ทดสอบที่ไหน | เหตุผล |',
+  '|---|---|---|',
+  '| เวลาที่ผ่านไปแล้ว (PAST_TIME) และเวลาที่สั้นกว่า lead time 1 ชั่วโมง (LEAD_TIME_TOO_SHORT) | ชุด E2E ในเครื่องที่ล็อกนาฬิกา server ไว้: `tests/e2e/customer.spec.ts` › "server re-checks at submit: lead time, past time, closed date (UI could not know)" และ "picker blocks invalid choices with a reason: lead time, closed Sunday, closed date, beyond 30 days" | production ไม่มีทางล็อกนาฬิกา (APP_TEST_MODE=0) ผลจะขึ้นกับเวลาที่รัน เจ้าของตัดสินให้ตัดออกจากชุดนี้ · หมายเหตุ: ชุด E2E ล็อกนาฬิกาผ่าน route ทดสอบ `/api/__test__/reset` และ `/api/__test__/clock` (APP_TEST_MODE=1) ไม่ได้ใช้ `SEED_NOW` |',
+  '| กลุ่ม 4 หน้าพนักงาน | รันเมื่อมี `STAFF_USERNAME` และ `STAFF_PASSWORD` | ต้องใช้รหัสเจ้าของร้าน ซึ่งไม่เก็บลงไฟล์ |',
+  '| `*.workers.dev` ไม่เปิดให้ใช้ | รันเมื่อมี `WORKERS_DEV_URL` | หา subdomain ของบัญชีจากภายนอกไม่ได้ ใน `wrangler.jsonc` ตั้ง `"workers_dev": false` |',
   '',
   '## การจองที่ชุดทดสอบสร้างบน production',
   '',
