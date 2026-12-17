@@ -4,7 +4,17 @@
 
 - **เว็บจริง:** https://ss4.zenesta.org (ลูกค้า `/book`, ตรวจสถานะ `/status`, พนักงาน `/staff/login`)
 - **Stack:** Cloudflare Workers + Durable Object (SQLite) · Hono · React 19 + Vite · TypeScript · Bun
-- **วิธี deploy:** [docs/deploy.md](docs/deploy.md)
+- **ขึ้นระบบ:** อ่านเริ่มที่ [เอกสารการขึ้นระบบ](#เอกสารการขึ้นระบบ)
+
+## เอกสารการขึ้นระบบ
+
+| เรื่อง | เอกสาร | มีอะไร |
+|---|---|---|
+| ระบบขึ้นใช้งานได้ | https://ss4.zenesta.org | เว็บจริง: ลูกค้า `/book`, ตรวจสถานะ `/status`, พนักงาน `/staff/login` |
+| การตั้งค่าเพื่อขึ้นระบบ | [docs/setup.md](docs/setup.md) | build, environment และ secret, ขึ้นระบบครั้งแรก, start/restart/rollback, ดู log |
+| CI/CD | [docs/cicd.md](docs/cicd.md) | flow ของ pipeline ตั้งแต่ push ถึงเว็บจริง แต่ละขั้นทำอะไร ด่านกั้น และประวัติ release |
+| ตรวจหลังขึ้นระบบ | [docs/postdeploy/results.md](docs/postdeploy/results.md) | ผลทดสอบหน้าเว็บ, flow จอง, validation, หน้าพนักงาน และความปลอดภัยบนเว็บจริง พร้อมภาพหน้าจอ |
+| ความปลอดภัยพื้นฐาน | [docs/security.md](docs/security.md) | secret, port, HTTPS, Cloudflare, security header, การล็อกอิน และวิธีตรวจ |
 
 ## รันในเครื่อง
 

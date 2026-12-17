@@ -1,7 +1,7 @@
 # Release to https://ss4.zenesta.org: push a tag v* (or run by hand). Runs ci.yml and security.yml first, then wrangler deploy,
 # health check and a read-only smoke test on production; rolls back to the previous version if a check fails.
 # Needs repo secret CLOUDFLARE_API_TOKEN and variable CLOUDFLARE_ACCOUNT_ID. App secrets live in Cloudflare
-# (wrangler secret put), never in the repo. See docs/deploy.md.
+# (wrangler secret put), never in the repo. See docs/setup.md.
 name: deploy
 
 on:
