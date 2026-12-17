@@ -5,6 +5,7 @@ import { Badge, Button, Card, EmptyState, LoadErrorPanel, PageTitle, Skeleton, u
 import { staffApi } from '../../web/api-client/index.ts';
 import { ROLE_LABEL, reasonText } from '../../web/copy/messages.th.ts';
 import { useResource } from '../../web/state/resource.ts';
+import { Link } from '../../web/router.tsx';
 import { useSession } from '../../web/state/session.tsx';
 import { CreateUserDialog, EditUserDialog, type EditMode } from './admin/UserDialogs.tsx';
 import './admin/admin.css';
@@ -83,7 +84,11 @@ export default function UsersPage() {
                       <td>
                         <div className="admin-actions">
                           <Button variant="secondary" aria-label={`แก้ชื่อ ${u.displayName}`} onClick={() => setEdit({ kind: 'rename', user: u })} data-testid={`user-rename-${u.username}`}>แก้ชื่อ</Button>
-                          <Button variant="secondary" icon="key" aria-label={`ตั้งรหัสชั่วคราวใหม่ให้ ${u.displayName}`} onClick={() => setEdit({ kind: 'password', user: u })} data-testid={`user-reset-${u.username}`}>ตั้งรหัสชั่วคราวใหม่</Button>
+                          {self ? (
+                            <Link to="/staff/password" className="ui-btn ui-btn--secondary" data-testid={`user-own-password-${u.username}`}>เปลี่ยนรหัสผ่านของคุณ</Link>
+                          ) : (
+                            <Button variant="secondary" icon="key" aria-label={`ตั้งรหัสชั่วคราวใหม่ให้ ${u.displayName}`} onClick={() => setEdit({ kind: 'password', user: u })} data-testid={`user-reset-${u.username}`}>ตั้งรหัสชั่วคราวใหม่</Button>
+                          )}
                           {u.isActive ? (
                             <Button
                               variant="tertiary-danger"

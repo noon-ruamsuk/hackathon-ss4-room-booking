@@ -24,7 +24,7 @@ export function KeyConditionsNotice({ compact = false, headingLevel = 2 }: { com
 export function SelectionLine({ roomName, date, start, end }: { roomName: string; date: string; start: string; end: string }) {
   return (
     <span className="u-strong" data-testid="selection-summary">
-      {roomName} · {formatDate(date)} · <span aria-label={ariaTimeRange(start, end)}>{formatTimeRange(start, end)}</span>
+      {roomName} · {formatDate(date)} · <span className="u-nowrap" aria-label={ariaTimeRange(start, end)}>{formatTimeRange(start, end)}</span>
     </span>
   );
 }

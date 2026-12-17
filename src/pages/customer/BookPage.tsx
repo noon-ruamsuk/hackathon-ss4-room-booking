@@ -79,9 +79,10 @@ function BookPicker({ today, q, setQ }: { today: LocalDate; q: URLSearchParams; 
   const [dayNote, setDayNote] = useState('');
   const wide = useMinWidth(BP.md);
 
-  // Default room: the first room (rooms are few; the customer changes it in one tap).
+  // Default room: the first room (rooms are few; the customer changes it in one tap). An unknown room in the URL
+  // (hand-edited link) is replaced the same way.
   useEffect(() => {
-    if (schedule && !value.roomId && schedule.rooms[0]) onChange({ roomId: schedule.rooms[0].roomId });
+    if (schedule && schedule.rooms[0] && !schedule.rooms.some((r) => r.roomId === value.roomId)) onChange(value.roomId ? { roomId: schedule.rooms[0].roomId, start: null } : { roomId: schedule.rooms[0].roomId });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [schedule, value.roomId]);
 

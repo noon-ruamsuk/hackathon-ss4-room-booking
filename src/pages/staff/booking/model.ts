@@ -6,7 +6,7 @@ import {
 import type { StaffBookingView } from '../../../contracts/api-types.ts';
 import type { ApiFail } from '../../../web/api-client/index.ts';
 import { COPY, NOTICE_LABEL, invalidStateText, reasonText } from '../../../web/copy/messages.th.ts';
-import { formatDate, formatTimeRange, timeOfIso, truncate } from '../../../web/format.ts';
+import { dateOfIso, formatDate, formatDayMonthYear, formatTimeRange, timeOfIso, truncate } from '../../../web/format.ts';
 
 export type ActionKey = 'confirm' | 'checkIn' | 'reschedule' | 'cancel' | 'release' | 'approve';
 
@@ -51,10 +51,14 @@ function addMinutes(t: string, m: number): string {
   return formatMinuteOfDay(minuteOfDayOf(t) + m);
 }
 
-/** Visible reason under a disabled action button (from allowedActions[action].reason). */
-export function actionReasonText(action: ActionKey, a: AllowedAction, b: StaffBookingView): string | null {
+/**
+ * Visible reason under a disabled action button (from allowedActions[action].reason). With `serverNow`, a time on
+ * another day carries its date ("เช็กอินได้ตั้งแต่ 14 ม.ค. 2570 09:30 น.").
+ */
+export function actionReasonText(action: ActionKey, a: AllowedAction, b: StaffBookingView, serverNow?: string): string | null {
   if (a.allowed || !a.reason) return null;
   const s = b.status;
+  const at = (t: string) => (serverNow && dateOfIso(serverNow) !== b.date ? `${formatDayMonthYear(b.date)} ${t}` : t);
   switch (a.reason) {
     case 'FORBIDDEN':
       return COPY.ownerOnlyHint;
@@ -62,10 +66,10 @@ export function actionReasonText(action: ActionKey, a: AllowedAction, b: StaffBo
       return action === 'reschedule' || action === 'cancel' ? 'เลยเวลาเริ่มแล้ว ใช้ "เช็กอิน" หรือ "ปล่อยห้อง" แทน' : reasonText('ALREADY_STARTED', {}, 'staff');
     case 'OUTSIDE_CHECK_IN_WINDOW':
       return s.arrival === 'NOT_ARRIVED' && minuteOfDayOf(b.start) > 0
-        ? reasonText('OUTSIDE_CHECK_IN_WINDOW', { time: addMinutes(b.start, -BOOKING_RULES.checkInOpensMinutesBeforeStart) }, 'staff')
+        ? reasonText('OUTSIDE_CHECK_IN_WINDOW', { time: at(addMinutes(b.start, -BOOKING_RULES.checkInOpensMinutesBeforeStart)) }, 'staff')
         : reasonText('OUTSIDE_CHECK_IN_WINDOW', {}, 'staff');
     case 'RELEASE_TOO_EARLY':
-      return `ปล่อยห้องได้ตั้งแต่ ${addMinutes(b.start, BOOKING_RULES.noShowReleaseAfterMinutes)} น.`;
+      return `ปล่อยห้องได้ตั้งแต่ ${at(addMinutes(b.start, BOOKING_RULES.noShowReleaseAfterMinutes))} น.`;
     case 'INVALID_STATE':
       if (action === 'confirm' && s.confirmation === 'CONFIRMED') return 'ลูกค้ายืนยันแล้ว';
       if (action === 'checkIn' && s.arrival === 'CHECKED_IN') return 'เช็กอินแล้ว';
@@ -101,15 +105,22 @@ export function mutationErrorText(fail: ApiFail, b?: StaffBookingView | null): s
   }
 }
 
+/** "45 นาที", "3 ชม. 5 นาที", "1 วัน 2 ชม."; from 1 day up, minutes are dropped. */
+export function leadText(mins: number): string {
+  const d = Math.floor(mins / 1440);
+  const h = Math.floor((mins % 1440) / 60);
+  const m = mins % 60;
+  if (d > 0) return h > 0 ? `${d} วัน ${h} ชม.` : `${d} วัน`;
+  return h > 0 ? (m > 0 ? `${h} ชม. ${m} นาที` : `${h} ชม.`) : `${m} นาที`;
+}
+
 /** Notice preview for cancel and reschedule, counted from the ORIGINAL start (BR15/BR16). */
 export function noticePreview(b: StaffBookingView, serverNow: string, verb: 'cancel' | 'reschedule'): { cls: NoticeClass; text: string } {
   const start = fromIso(b.startsAt);
   const now = fromIso(serverNow);
   const cls = classifyNotice(start, now);
   const mins = Math.max(0, Math.floor((start - now) / 60_000));
-  const h = Math.floor(mins / 60);
-  const m = mins % 60;
-  const lead = `แจ้งก่อนเวลาเริ่ม ${h > 0 ? `${h} ชม. ` : ''}${m} นาที`;
+  const lead = `แจ้งก่อนเวลาเริ่ม ${leadText(mins)}`;
   if (verb === 'cancel') {
     return { cls, text: cls === 'SHORT_NOTICE' ? `${lead} → ระบบบันทึกเป็น 'ยกเลิกกระชั้นชิด' อัตโนมัติ` : `${lead} → ยกเลิกปกติ` };
   }

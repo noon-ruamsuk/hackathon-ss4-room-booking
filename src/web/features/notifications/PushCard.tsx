@@ -56,6 +56,14 @@ const TEXT: Record<Exclude<PushState, 'checking'>, { title: string; body: string
   },
 };
 
+// The bell panel is small: long how-to text stays on the settings page; the panel says where to find it.
+const PANEL_BODY: Partial<Record<PushState, string>> = {
+  denied: 'วิธีเปิดดูได้ที่ "ตั้งค่าการแจ้งเตือน" ด้านล่าง · กระดิ่งยังทำงานตามปกติ',
+  unsupported: 'กระดิ่งยังแจ้งเตือนได้ตามปกติขณะเปิดหน้านี้ไว้',
+  'ios-needs-install': 'วิธีตั้งค่าดูได้ที่ "ตั้งค่าการแจ้งเตือน" ด้านล่าง',
+  'server-off': 'กระดิ่งยังแจ้งเตือนได้ตามปกติขณะเปิดหน้านี้ไว้',
+};
+
 export function PushCard({ placement, onDismiss, onChanged }: {
   placement: 'panel' | 'settings';
   onDismiss?: () => void;
@@ -155,7 +163,7 @@ export function PushCard({ placement, onDismiss, onChanged }: {
   return (
     <section className="ui-card notif-push" data-state={push.state} data-testid="push-card" aria-labelledby="push-card-title">
       <h3 id="push-card-title" ref={headRef} tabIndex={-1} className="notif-push__title">{t.title}</h3>
-      <p className="u-small">{t.body}</p>
+      <p className="u-small">{inPanel ? PANEL_BODY[push.state] ?? t.body : t.body}</p>
       {actions ? <div className="ui-row">{actions}</div> : null}
       <p className="u-sr" aria-live="polite">{note}</p>
     </section>

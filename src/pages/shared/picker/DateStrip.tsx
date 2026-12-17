@@ -98,7 +98,7 @@ export function DateStrip({
           onChange={onManual}
         />
         <span id={`${id}-manual-hint`} className="u-small u-muted">
-          {channel === 'WEB' ? `จองผ่านเว็บได้ถึง ${formatDayMonthYear(last)} (ล่วงหน้า 30 วัน)` : `เลือกได้ถึง ${formatDayMonthYear(last)}`}
+          {channel === 'WEB' ? `จองผ่านเว็บได้ถึง ${formatDayMonthYear(last)} (ล่วงหน้า 30 วัน)` : `แถบด้านบนแสดง 31 วันข้างหน้า · พิมพ์วันที่ไกลกว่านั้นได้ถึง ${formatDayMonthYear(last)}`}
           {' · '}เลือก: {formatDate(value)}
         </span>
       </div>

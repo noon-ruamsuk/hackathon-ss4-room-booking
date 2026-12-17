@@ -37,14 +37,17 @@ export default function DetailsPage() {
   };
   const selectionKey = `${sel.roomId}|${sel.date}|${sel.start}|${sel.end}`;
   const wellFormed = !!sel.roomId && isValidLocalDate(sel.date) && isValidLocalTime(sel.start) && isValidLocalTime(sel.end);
-  const backHref = `/book?${new URLSearchParams(wellFormed ? { date: sel.date, room: sel.roomId } : {}).toString()}`;
+  const backQuery = new URLSearchParams(wellFormed ? { date: sel.date, room: sel.roomId } : {}).toString();
+  const backHref = backQuery ? `/book?${backQuery}` : '/book';
+  const nothingPicked = !sel.roomId && !sel.date && !sel.start && !sel.end;
 
   const meta = useMeta();
   const schedule = useResource(wellFormed ? `schedule:${sel.date}` : null, () => publicApi.schedule(sel.date));
 
   // Re-check the selection with the same domain rules at serverNow.
   const selectionError = useMemo((): string | null => {
-    if (!wellFormed) return reasonText('INVALID_SLOT_MINUTE');
+    if (nothingPicked) return 'ยังไม่ได้เลือกวัน ห้อง และเวลา กรุณาเลือกก่อนกรอกข้อมูล';
+    if (!wellFormed) return 'ข้อมูลวัน ห้อง หรือเวลาในลิงก์ไม่ครบ กรุณาเลือกใหม่';
     const s = schedule.data;
     if (!s) return null;
     if (!s.schedule.rooms.some((r) => r.roomId === sel.roomId)) return 'ไม่พบห้องที่เลือก กรุณาเลือกห้องใหม่';
@@ -55,7 +58,7 @@ export default function DetailsPage() {
     const end = getEndOptions(s.schedule, sel.roomId, sel.date, sel.start, s.serverNow, 'WEB').find((o) => o.end === sel.end);
     if (!end) return reasonText('OUTSIDE_HOURS');
     return end.reason ? messageFor(end.reason, ctx) : null;
-  }, [wellFormed, schedule.data, sel.roomId, sel.date, sel.start, sel.end]);
+  }, [nothingPicked, wellFormed, schedule.data, sel.roomId, sel.date, sel.start, sel.end]);
 
   const room = meta.data?.rooms.find((r) => r.roomId === sel.roomId) ?? schedule.data?.schedule.rooms.find((r) => r.roomId === sel.roomId) ?? null;
 
@@ -168,7 +171,7 @@ export default function DetailsPage() {
     return (
       <>
         <PageTitle>กรอกข้อมูลผู้จอง</PageTitle>
-        <LoadErrorPanel title="ช่วงเวลาที่เลือกใช้ไม่ได้แล้ว" retryLabel="กลับไปเลือกเวลา" onRetry={() => navigate(backHref)} testId="selection-invalid">
+        <LoadErrorPanel title={nothingPicked ? 'ยังไม่ได้เลือกเวลา' : 'ช่วงเวลาที่เลือกใช้ไม่ได้แล้ว'} retryLabel="กลับไปเลือกเวลา" onRetry={() => navigate(backHref)} testId="selection-invalid">
           {selectionError ?? reasonText('INVALID_SLOT_MINUTE')}
         </LoadErrorPanel>
       </>

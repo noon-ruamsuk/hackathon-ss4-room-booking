@@ -9,12 +9,17 @@
 .act-booking { display: flex; flex-direction: column; gap: var(--space-1); min-inline-size: 0; }
 .act-label { display: none; }
 .act-table td { vertical-align: top; }
-@media (min-width: 840px) {
+/* The table needs about 960px of content width; the side menu takes 248px from 1024px up, so switch on the
+   list's own width, not the window's. */
+.act-list { container-type: inline-size; }
+@container (min-width: 960px) {
   .act-table th { white-space: nowrap; }
-  .act-table td:nth-child(4) { min-inline-size: 12em; }
+  .act-table td:nth-child(3) { min-inline-size: 13em; }
+  .act-table td:nth-child(4) { min-inline-size: 8em; }
+  .act-table th:last-child, .act-table td:last-child { width: 1%; white-space: nowrap; }
 }
-/* Below 840px each event becomes a stacked card with a label before every value. */
-@media (max-width: 839px) {
+/* Narrower than that, each event becomes a stacked card with a label before every value. */
+@container (max-width: 959.98px) {
   .act-table thead { display: none; }
   .act-table, .act-table tbody, .act-table tr, .act-table td { display: block; width: 100%; }
   .act-table tr { padding: var(--space-3) 0; }

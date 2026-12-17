@@ -93,6 +93,9 @@ export function BookingDetail({ bookingId, variant, onClose, onChanged }: Bookin
 
   const d = res.data;
   const b = d?.booking ?? null;
+  // Only while the cancel dialog is open: is the booking's date a closed date? ("ร้านปิดวันนั้น" is offered only then.)
+  const day = useResource(dialog === 'cancel' && b ? `closed-check:${b.date}` : null, () => staffApi.schedule(b!.date));
+  const closedDay = day.data ? day.data.closed !== null : null;
   const title = b ? b.customerName : 'รายละเอียดการจอง';
 
   useEffect(() => {
@@ -173,7 +176,7 @@ export function BookingDetail({ bookingId, variant, onClose, onChanged }: Bookin
     const reasonFor = (k: ActionKey): string | null => {
       if (!online) return COPY.offline;
       if (busy && m.busy !== k) return COPY.busyOther;
-      return actionReasonText(k, a[k], b);
+      return actionReasonText(k, a[k], b, d.serverNow);
     };
     const btn = (k: ActionKey, onPress: () => void, variantOverride?: 'danger' | 'tertiary-danger') => (
       <Button
@@ -265,7 +268,7 @@ export function BookingDetail({ bookingId, variant, onClose, onChanged }: Bookin
           <h2 id={historyId} className="sb-detail__h">ประวัติ</h2>
           <HistoryTimeline events={d.events} headingId={historyId} />
         </section>
-        <BookingActionDialog kind={dialog} booking={b} serverNow={d.serverNow} online={online} onClose={() => setDialog(null)} onOutcome={onDialogOutcome} />
+        <BookingActionDialog kind={dialog} booking={b} serverNow={d.serverNow} closedDay={closedDay} online={online} onClose={() => setDialog(null)} onOutcome={onDialogOutcome} />
       </div>
     );
   }

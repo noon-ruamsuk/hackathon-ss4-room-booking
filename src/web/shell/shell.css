@@ -11,8 +11,8 @@
 @media (max-width: 1023.98px) {
   .staff-wide-only { display: none; }
   .staff-narrow-only { display: block; }
-  .ui-header__inner { flex-wrap: nowrap; }
-  .ui-header__inner .ui-brand { min-width: 0; }
+  .ui-header--inverse .ui-header__inner { flex-wrap: nowrap; }
+  .ui-header--inverse .ui-header__inner .ui-brand { min-width: 0; }
 }
 .staff-header__right { flex-wrap: nowrap; }
 .staff-menu { overflow-y: auto; justify-content: flex-start; }
@@ -21,6 +21,16 @@
 .staff-menu__nav { display: flex; flex-direction: column; padding: var(--space-2) var(--space-4); }
 .staff-menu__link { justify-content: flex-start; }
 @media (max-width: 359.98px) { .ui-header__inner .ui-brand { font-size: var(--font-size-md); } }
+
+/* Customer header: brand and nav share row 1 and never wrap inside a word; under 600px the shop line takes row 2. */
+.cust-header .ui-brand, .cust-header .ui-nav__link { white-space: nowrap; }
+.cust-header .ui-nav { flex-wrap: nowrap; }
+@media (max-width: 599.98px) {
+  .cust-header .ui-header__inner { row-gap: 0; }
+  .cust-header__shop { flex-basis: 100%; }
+  .cust-header .ui-nav__link { padding-inline: var(--space-2); }
+}
+@media (max-width: 359.98px) { .cust-header .ui-brand__icon { display: none; } }
 @media (min-width: 1024px) {
   .staff-sidebar { position: fixed; inset-block: 0; left: 0; width: var(--size-sidebar); overflow-y: auto; z-index: var(--z-sticky); }
   .staff-topbar { margin-left: var(--size-sidebar); }

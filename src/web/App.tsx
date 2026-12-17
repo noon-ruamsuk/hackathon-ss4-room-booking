@@ -3,7 +3,7 @@ import { Suspense, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { ToastProvider } from '../ui/index.ts';
 import { STAFF_FEATURES } from './features/index.ts';
 import { ParamsContext, focusPageTitle, matchPath, navigate, useDocumentTitle, useLocation, type Params } from './router.tsx';
-import { NOT_FOUND_ROUTE, ROUTES, type RouteDef } from './routes.tsx';
+import { NOT_FOUND_ROUTE, ROUTES, STAFF_NOT_FOUND_ROUTE, type RouteDef } from './routes.tsx';
 import { CustomerShell } from './shell/CustomerShell.tsx';
 import { StaffShell } from './shell/StaffShell.tsx';
 import { SessionProvider } from './state/session.tsx';
@@ -21,7 +21,7 @@ function useMatch(pathname: string): { route: RouteDef; params: Params } {
     const params = matchPath(r.pattern, pathname);
     if (params) return { route: r, params };
   }
-  return { route: NOT_FOUND_ROUTE, params: {} };
+  return { route: pathname.startsWith('/staff/') ? STAFF_NOT_FOUND_ROUTE : NOT_FOUND_ROUTE, params: {} };
 }
 
 /** Mounted once per navigation; after the page renders, focus its h1 (not on first load). */

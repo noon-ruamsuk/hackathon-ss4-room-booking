@@ -53,7 +53,7 @@ export function dayOfMonth(date: LocalDate): number {
 
 /** "10:00–12:00 น." */
 export function formatTimeRange(start: LocalTime, end: LocalTime): string {
-  return `${start}–${end} น.`;
+  return `${start}–${end}\u00a0น.`;
 }
 /** "10:00 ถึง 12:00 น." (aria) */
 export function ariaTimeRange(start: LocalTime, end: LocalTime): string {

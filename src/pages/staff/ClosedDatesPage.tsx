@@ -11,7 +11,7 @@ import { staffApi, type ApiFail } from '../../web/api-client/index.ts';
 import { isOpenWeekday } from '../../web/booking/slot-model.ts';
 import { COPY, reasonText } from '../../web/copy/messages.th.ts';
 import { formatDate, formatInstant, timeOfIso } from '../../web/format.ts';
-import { useQueryState } from '../../web/router.tsx';
+import { focusPageTitle, useQueryState } from '../../web/router.tsx';
 import { useResource } from '../../web/state/resource.ts';
 import { useSession } from '../../web/state/session.tsx';
 import { ImpactList } from './admin/ImpactList.tsx';
@@ -67,7 +67,7 @@ export default function ClosedDatesPage() {
                   expanded={focusDate === c.date}
                   onToggle={() => setQuery({ date: focusDate === c.date ? null : c.date })}
                   ownerReason={ownerReason}
-                  onReopened={() => void list.reload()}
+                  onReopened={() => void list.reload().then(focusPageTitle) /* the row and its button are gone: keep focus on the page */}
                 />
               ))}
             </ul>

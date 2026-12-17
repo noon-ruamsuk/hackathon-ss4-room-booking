@@ -20,6 +20,8 @@ interface Props {
   kind: DialogKind | null;
   booking: StaffBookingView;
   serverNow: string;
+  /** Whether the booking's date is a closed date; false hides "ร้านปิดวันนั้น", null (unknown) keeps it. */
+  closedDay?: boolean | null;
   onClose: () => void;
   onOutcome: (o: DialogOutcome) => void;
   online: boolean;
@@ -32,7 +34,7 @@ const COPY_BY_KIND: Record<DialogKind, { title: string; back: string; submit: st
   reject: { title: 'บันทึกว่าเจ้าของไม่อนุมัติ?', back: 'กลับ', submit: 'บันทึกไม่อนุมัติและยกเลิก', alert: true },
 };
 
-export function BookingActionDialog({ kind, booking: b, serverNow, onClose, onOutcome, online }: Props) {
+export function BookingActionDialog({ kind, booking: b, serverNow, closedDay = null, onClose, onOutcome, online }: Props) {
   const id = useId();
   const safeRef = useRef<HTMLButtonElement>(null);
   const m = useStaffMutation();
@@ -99,7 +101,7 @@ export function BookingActionDialog({ kind, booking: b, serverNow, onClose, onOu
           onChange={(v) => { setReason(v); setReasonError(null); }}
           error={reasonError}
           testId="cancel-reasons"
-          options={STAFF_CANCEL_REASONS.map((r) => ({ value: r, label: CANCEL_REASON_LABEL[r] ?? r, testId: `cancel-reason-${r}` }))}
+          options={STAFF_CANCEL_REASONS.filter((r) => r !== 'SHOP_CLOSED' || closedDay !== false).map((r) => ({ value: r, label: CANCEL_REASON_LABEL[r] ?? r, testId: `cancel-reason-${r}` }))}
         />
         <Alert tone={notice.cls === 'SHORT_NOTICE' ? 'warning' : 'info'} role="none" testId="notice-preview">{notice.text}</Alert>
         <p>ผลที่จะเกิด: คืนเวลา {b.start}–{blockEnd(b)} น. (รวมทำความสะอาด) ให้จองได้ทันที · ประวัติยังเก็บไว้</p>

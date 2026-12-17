@@ -10,6 +10,21 @@ test.describe('customer booking', () => {
     await freshStart(page);
   });
 
+  test('header marks the current page; bad or missing selections fall back cleanly', async ({ page }) => {
+    await page.goto('/book?room=Z');
+    await expect(page.getByTestId('nav-book')).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByTestId('nav-status')).not.toHaveAttribute('aria-current', 'page');
+    await expect(page.getByTestId('room-option-A')).toBeChecked(); // unknown room -> the first room
+    await page.goto('/status');
+    await expect(page.getByTestId('nav-status')).toHaveAttribute('aria-current', 'page');
+
+    // /book/details with nothing picked says so (not the ":00 or :30" rule) and goes back to a clean /book.
+    await page.goto('/book/details');
+    await expect(page.getByTestId('selection-invalid')).toContainText('ยังไม่ได้เลือกวัน ห้อง และเวลา');
+    await page.getByTestId('selection-invalid').getByRole('button', { name: 'กลับไปเลือกเวลา' }).click();
+    await expect(page).toHaveURL(/\/book$/);
+  });
+
   test('books end to end: date paging + manual date, room, start, duration, form, done page, status lookup', async ({ page }, info) => {
     await page.goto('/book');
     await expect(page.getByRole('heading', { level: 1, name: 'จองห้องประชุม' })).toBeVisible();

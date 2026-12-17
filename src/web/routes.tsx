@@ -33,6 +33,10 @@ export const ROUTES: readonly RouteDef[] = [
   { pattern: '/staff/users', title: 'บัญชีพนักงาน', area: 'staff', ownerOnly: true, component: lazy(() => import('../pages/staff/UsersPage.tsx')) },
 ];
 
+export const STAFF_NOT_FOUND_ROUTE: RouteDef = {
+  pattern: '/staff/*', title: 'ไม่พบหน้านี้', area: 'staff', component: lazy(() => import('../pages/staff/StaffNotFoundPage.tsx')),
+};
+
 export const NOT_FOUND_ROUTE: RouteDef = {
   pattern: '*', title: 'ไม่พบหน้านี้', area: 'customer', component: lazy(() => import('../pages/customer/NotFoundPage.tsx')),
 };

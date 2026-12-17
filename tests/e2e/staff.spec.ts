@@ -341,7 +341,7 @@ test.describe('owner admin', () => {
   test('closed dates: close a date with a booking (impact shown), customers see the label, reopen', async ({ page }) => {
     await freshStart(page);
     await loginApi(page);
-    await apiStaffBooking(page.request, { roomId: 'B', date: '2026-12-23', start: '10:00', end: '12:00', ...customer({ customerName: 'ลูกค้าวันปิด' }) });
+    const closedBooking = await apiStaffBooking(page.request, { roomId: 'B', date: '2026-12-23', start: '10:00', end: '12:00', ...customer({ customerName: 'ลูกค้าวันปิด' }) });
     await page.goto('/staff/closed-dates');
     await expectNoSeriousA11y(page, 'closed dates');
     await page.getByTestId('closed-date-input').fill('2026-12-23');
@@ -356,9 +356,37 @@ test.describe('owner admin', () => {
     const pub = await (await page.request.get('/api/public/schedule?date=2026-12-23')).json();
     expect(pub.closedLabel).toBe('ทำความสะอาดใหญ่');
 
+    // On a closed date the cancel dialog offers "ร้านปิดวันนั้น".
+    await page.goto(`/staff/bookings/${closedBooking.bookingId}`);
+    await page.getByTestId('action-cancel').click();
+    await expect(page.getByTestId('cancel-reason-SHOP_CLOSED')).toBeAttached();
+    await page.keyboard.press('Escape');
+
+    await page.goto('/staff/closed-dates');
     await page.getByTestId('closed-reopen-2026-12-23').click();
     await page.getByTestId('reopen-confirm').click();
     await expect(page.getByTestId('closed-date-2026-12-23')).toHaveCount(0);
+    // Its row is gone, so focus lands on the page title instead of <body>.
+    await expect(page.locator('h1[data-page-title="true"]')).toBeFocused();
+
+    // On an open date it does not.
+    await page.goto(`/staff/bookings/${closedBooking.bookingId}`);
+    await page.getByTestId('action-cancel').click();
+    await expect(page.getByTestId('cancel-reason-CUSTOMER_BUSY')).toBeAttached();
+    await expect(page.getByTestId('cancel-reason-SHOP_CLOSED')).toHaveCount(0);
+  });
+
+  test('unknown staff path stays in the staff shell; own account offers a password change, not a reset', async ({ page }) => {
+    await freshStart(page);
+    await loginApi(page);
+    await page.goto('/staff/nope');
+    await expect(page.getByRole('heading', { level: 1, name: 'ไม่พบหน้านี้' })).toBeVisible();
+    await expect(page.getByTestId('go-board')).toHaveAttribute('href', '/staff');
+    await expect(page.getByTestId('nav-book')).toHaveCount(0);
+    await page.goto('/staff/users');
+    await expect(page.getByTestId(`user-own-password-${OWNER.username}`)).toHaveAttribute('href', '/staff/password');
+    await expect(page.getByTestId(`user-reset-${OWNER.username}`)).toHaveCount(0);
+
   });
 
   test('users: add a staff account, deactivate it; the account can no longer log in', async ({ page }) => {

@@ -120,7 +120,7 @@ export default function ActivityPage() {
     );
   } else {
     body = (
-      <div className="ui-stack">
+      <div className="ui-stack act-list">
         <table className="ui-table act-table" aria-labelledby={titleId} data-testid="activity-table">
           <thead>
             <tr>
@@ -151,7 +151,7 @@ export default function ActivityPage() {
         <PageTitle>ประวัติรายการ</PageTitle>
         {isOwner ? (
           <a className="ui-btn ui-btn--secondary" href={activityApi.exportHref({ ...query, from, to })} download data-testid="activity-export">
-            <Icon name="copy" /> ส่งออก CSV
+            <Icon name="download" /> ส่งออก CSV
           </a>
         ) : null}
       </div>
