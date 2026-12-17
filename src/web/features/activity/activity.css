@@ -1,0 +1,24 @@
+/* Activity log: layout only. Look (colours, borders, badges, buttons, table) comes from the kit. */
+.act-head { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: center; justify-content: space-between; }
+.act-h2 { font-size: var(--font-size-md); margin: 0; }
+.act-filters { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); align-items: start; }
+.act-toolbar { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; }
+.act-quick, .act-summary { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.act-search { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: flex-end; flex: 1 1 320px; }
+.act-search > .ui-field { flex: 1 1 220px; }
+.act-booking { display: flex; flex-direction: column; gap: var(--space-1); min-inline-size: 0; }
+.act-label { display: none; }
+.act-table td { vertical-align: top; }
+@media (min-width: 840px) {
+  .act-table th { white-space: nowrap; }
+  .act-table td:nth-child(4) { min-inline-size: 12em; }
+}
+/* Below 840px each event becomes a stacked card with a label before every value. */
+@media (max-width: 839px) {
+  .act-table thead { display: none; }
+  .act-table, .act-table tbody, .act-table tr, .act-table td { display: block; width: 100%; }
+  .act-table tr { padding: var(--space-3) 0; }
+  .act-table td { padding: var(--space-1) 0; border-bottom-width: 0; display: flex; gap: var(--space-2); align-items: baseline; }
+  .act-table td:last-child { border-bottom-width: 1px; padding-bottom: var(--space-3); }
+  .act-label { display: inline; flex: 0 0 9.5em; font-size: var(--font-size-sm); color: var(--color-text-secondary); }
+}

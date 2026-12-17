@@ -12,6 +12,7 @@ import { errorFields, logJson } from './log.ts';
 import { bookingRoutes } from './routes/bookings.ts';
 import { closedDateRoutes } from './routes/closed-dates.ts';
 import { notificationRoutes } from './routes/notifications.ts';
+import { activityRoutes } from './routes/activity.ts';
 import { publicRoutes } from './routes/public.ts';
 import { pushRoutes } from './routes/push.ts';
 import { sessionRoutes } from './routes/session.ts';
@@ -41,6 +42,7 @@ export function createApp(): Hono<HonoEnv> {
   app.route('/api/staff', bookingRoutes);
   app.route('/api/staff', closedDateRoutes);
   app.route('/api/staff/notifications', notificationRoutes); // feature: notifications
+  app.route('/api/staff/activity', activityRoutes); // feature: activity log
   app.route('/api/staff/push', pushRoutes); // feature: web push
   app.route('/api/staff', liveRoutes); // feature: realtime channel
   app.route('/api/__test__', testRoutes); // APP_TEST_MODE only

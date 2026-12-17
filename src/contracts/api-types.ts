@@ -224,6 +224,7 @@ export interface FeatureFlags {
   notifications: boolean; // FEATURE_NOTIFICATIONS
   push: boolean; // FEATURE_PUSH and VAPID keys present
   live: boolean; // FEATURE_LIVE: realtime channel GET /api/staff/live (WebSocket, message {"type":"changed"})
+  activityLog: boolean; // FEATURE_ACTIVITY_LOG: GET /api/staff/activity (+ export.csv, OWNER)
 }
 
 export interface SessionUser {
@@ -624,4 +625,40 @@ export interface TestFaultRequest {
 /** POST /api/__test__/sweep -> 200 { serverNow } */
 export interface TestSweepRequest {
   now?: IsoInstant;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Activity log (feature: activity log). Session required; 404 when FEATURE_ACTIVITY_LOG != 1.
+// GET /api/staff/activity?from&to&action&room&actor&q&limit&cursor -> 200 ActivityResponse (any staff role).
+// GET /api/staff/activity/export.csv (same filters, no cursor/limit) -> 200 text/csv, OWNER only (STAFF -> 403).
+// from/to: local dates of when the action was recorded (inclusive), default the last 30 days, at most 366 days.
+// action: comma-separated EventAction values. actor: a staffId or 'CUSTOMER_WEB'. Items carry no phone number.
+// ---------------------------------------------------------------------------------------------
+
+export interface ActivityBookingView {
+  bookingId: number;
+  publicRef: string;
+  customerName: string;
+  roomId: string;
+  roomName: string;
+  date: LocalDate;
+  start: LocalTime;
+  end: LocalTime;
+  status: BookingStatusView; // current status, not the status at the time of the event
+}
+export interface ActivityItemView extends BookingEventView {
+  booking: ActivityBookingView;
+}
+export interface ActivitySummary {
+  total: number;
+  byAction: Partial<Record<EventAction, number>>;
+  shortNoticeCancels: number; // CANCELLED with noticeClass SHORT_NOTICE
+}
+export interface ActivityResponse extends WithServerNow {
+  range: { from: LocalDate; to: LocalDate };
+  items: ActivityItemView[];
+  summary: ActivitySummary;
+  nextCursor: string | null; // pass back as `cursor` for the next page
+  staff: StaffRef[]; // choices for the "who" filter
+  rooms: { roomId: string; roomName: string }[]; // choices for the room filter
 }

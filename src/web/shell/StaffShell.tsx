@@ -208,7 +208,7 @@ export function StaffShell({ route, children }: { route: RouteDef; children: Rea
   const ready = route.public || (status === 'authenticated' && (!user?.mustChangePassword || route.pattern === '/staff/password'));
   const navItems: NavItem[] = [
     ...NAV.filter((n) => !n.ownerOnly || user?.role === 'OWNER').map((n) => ({ to: n.to, label: n.label, icon: n.icon, current: n.match(loc.pathname) })),
-    ...active.flatMap((f) => f.navLinks ?? []).map((n) => ({ to: n.to, label: n.label, icon: 'settings' as IconName, current: loc.pathname === n.to })),
+    ...active.flatMap((f) => f.navLinks ?? []).map((n) => ({ to: n.to, label: n.label, icon: n.icon ?? ('settings' as IconName), current: loc.pathname === n.to })),
   ];
 
   let body: ReactNode;

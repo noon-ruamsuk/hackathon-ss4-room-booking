@@ -3,6 +3,7 @@
 // Removing a feature = delete its folder + its line in ./index.ts.
 import type { ComponentType, LazyExoticComponent, ReactNode } from 'react';
 import type { FeatureFlags } from '../../contracts/api-types.ts';
+import type { IconName } from '../../ui/index.ts';
 
 export interface FeatureRoute {
   pattern: string;
@@ -23,5 +24,5 @@ export interface StaffFeature {
   /** Extra staff routes owned by the feature. */
   routes?: readonly FeatureRoute[];
   /** Links a feature adds to the staff nav. */
-  navLinks?: readonly { to: string; label: string }[];
+  navLinks?: readonly { to: string; label: string; icon?: IconName }[];
 }

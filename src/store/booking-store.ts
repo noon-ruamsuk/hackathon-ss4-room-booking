@@ -3,7 +3,7 @@
 // exposes one RPC method per use case, and runs the notification sweep from alarm().
 import { DurableObject } from 'cloudflare:workers';
 import type {
-  BookingDetailResponse, ClosedDateView, CreateClosedDateResponse, ListAuditResponse,
+  ActivityResponse, BookingDetailResponse, ClosedDateView, CreateClosedDateResponse, ListAuditResponse,
   ListNotificationsResponse, ListPushSubscriptionsResponse, MarkReadResponse, MetaResponse, PublicScheduleResult, PushPreferencesView, PushTestResponse,
   CustomerSuggestion, ReopenClosedDateResponse, SessionUser, StaffBookingView, StaffScheduleResponse, StaffUserView,
   UnreadCountResponse, VapidKeyResponse, WorkQueuesResponse,
@@ -39,6 +39,8 @@ import {
   listClosedDates, lookupBooking, searchCustomers,
 } from '../services/queries.ts';
 import { enforceRateLimit } from '../services/rate-limit.ts';
+import { exportActivity, getActivity } from '../services/activity.ts';
+import type { ActivityQueryInput } from '../domain/activity.ts';
 import { seedDemoData } from '../services/seed-demo.ts';
 import { createLiveHub, parseLiveClaim, type LiveHub } from './live-hub.ts';
 import { createWebPushGateway } from '../infra/web-push/gateway.ts';
@@ -53,6 +55,7 @@ type Staffed<T> = (staff: StaffRecord, viewer: Viewer, now: number) => T | Promi
 export class BookingStore extends DurableObject<AppEnv> {
   private readonly testMode: boolean;
   private readonly notificationsOn: boolean;
+  private readonly activityOn: boolean;
   private pushFlagOn: boolean;
   private readonly faults: Faults;
   private readonly log: Logger;
@@ -72,6 +75,7 @@ export class BookingStore extends DurableObject<AppEnv> {
     this.notificationsOn = env.FEATURE_NOTIFICATIONS === '1';
     this.pushFlagOn = this.notificationsOn && env.FEATURE_PUSH === '1';
     this.liveOn = env.FEATURE_LIVE === '1';
+    this.activityOn = env.FEATURE_ACTIVITY_LOG === '1';
     this.faults = this.testMode ? createFaults() : noFaults;
     this.log = createConsoleLogger({ component: 'store' });
     this.clock = { now: () => (this.testClock ? this.testClock.now() : Date.now()) };
@@ -131,7 +135,7 @@ export class BookingStore extends DurableObject<AppEnv> {
   }
 
   private features(): FeatureFlags {
-    return { notifications: this.notificationsOn, push: this.pushActive(), live: this.liveOn };
+    return { notifications: this.notificationsOn, push: this.pushActive(), live: this.liveOn, activityLog: this.activityOn };
   }
 
   private sessionValid(staffId: string, sessionVersion: number): boolean {
@@ -190,6 +194,10 @@ export class BookingStore extends DurableObject<AppEnv> {
       const s = inReadTransaction(this.ctx.storage, (sql) => resolveSession(sql, claim, policy));
       return fn(s, { staffId: s.staffId, role: s.role }, now);
     }, after);
+  }
+
+  private requireActivity(): void {
+    if (!this.activityOn) throw new DomainException({ code: 'NOT_FOUND' });
   }
 
   private requireNotifications(): void {
@@ -295,6 +303,21 @@ export class BookingStore extends DurableObject<AppEnv> {
 
   async searchCustomers(claim: SessionClaim | null, meta: RequestMeta, q: string | undefined): Promise<RpcResult<{ customers: CustomerSuggestion[] }>> {
     return this.staff(claim, meta, {}, () => ({ customers: searchCustomers(this.deps, q) }));
+  }
+
+  // Activity log (feature: activity log). Any staff may read; only the owner may export (the CSV has phones).
+  async getActivity(claim: SessionClaim | null, meta: RequestMeta, query: ActivityQueryInput): Promise<RpcResult<Omit<ActivityResponse, 'serverNow'>>> {
+    return this.staff(claim, meta, {}, (_s, _v, now) => {
+      this.requireActivity();
+      return getActivity(this.deps, query, now);
+    });
+  }
+
+  async exportActivity(claim: SessionClaim | null, meta: RequestMeta, query: ActivityQueryInput): Promise<RpcResult<{ filename: string; body: string }>> {
+    return this.staff(claim, meta, { ownerOnly: true }, (_s, _v, now) => {
+      this.requireActivity();
+      return exportActivity(this.deps, query, now);
+    });
   }
 
   async getBookingDetail(claim: SessionClaim | null, meta: RequestMeta, bookingId: number): Promise<RpcResult<Omit<BookingDetailResponse, 'serverNow'>>> {

@@ -28,7 +28,7 @@ interface SessionValue {
   markPasswordChanged: () => void;
 }
 
-const NO_FEATURES: FeatureFlags = { notifications: false, push: false, live: false };
+const NO_FEATURES: FeatureFlags = { notifications: false, push: false, live: false, activityLog: false };
 const SessionContext = createContext<SessionValue | null>(null);
 
 export function useSession(): SessionValue {
