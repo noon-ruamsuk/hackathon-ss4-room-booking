@@ -134,12 +134,14 @@ export function checkApproval(b: Booking, now: InstantMs, decision?: unknown): R
 
 /**
  * ACTIVE + UNCONFIRMED else INVALID_STATE · approval PENDING -> INVALID_STATE{reason:'APPROVAL_PENDING'} (H19) ·
- * now < endsAt else INVALID_STATE.
+ * now < endsAt else INVALID_STATE · not arrived and now >= startsAt + 30 -> INVALID_STATE{reason:'NO_SHOW_OVERDUE'}
+ * (the booking is overdue: staff check the customer in or release the room instead).
  */
-export function checkConfirm(b: Booking, now: InstantMs): Result<null> {
+export function checkConfirm(b: Booking, now: InstantMs, cfg: BookingRules = BOOKING_RULES): Result<null> {
   if (b.status.lifecycle !== 'ACTIVE' || b.status.confirmation !== 'UNCONFIRMED') return fail('INVALID_STATE');
   if (b.status.approval === 'PENDING') return fail('INVALID_STATE', { ...APPROVAL_PENDING });
   if (!(now < b.endsAt)) return fail('INVALID_STATE');
+  if (b.status.arrival === 'NOT_ARRIVED' && now >= releaseEligibleAt(b, cfg)) return fail('INVALID_STATE', { reason: 'NO_SHOW_OVERDUE' });
   return ok(null);
 }
 
@@ -197,7 +199,7 @@ export function allowedActions(b: Booking, now: InstantMs, actor: Actor, cfg: Bo
   return {
     cancel: toAllowed(cancelState(b, now)),
     reschedule: toAllowed(rescheduleState(b, now)),
-    confirm: toAllowed(checkConfirm(b, now)),
+    confirm: toAllowed(checkConfirm(b, now, cfg)),
     checkIn: toAllowed(checkCheckIn(b, now, cfg)),
     release: toAllowed(checkRelease(b, now, undefined, cfg)),
     approve: toAllowed(permission.ok ? checkApproval(b, now) : permission),

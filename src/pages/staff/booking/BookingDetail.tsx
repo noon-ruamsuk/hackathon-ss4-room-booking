@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { BookingDetailResponse, BookingMutationResponse, StaffBookingView } from '../../../contracts/api-types.ts';
 import {
   Alert, Badge, Button, Dialog, Icon, LoadErrorPanel, LoadingStatus, PageTitle, Skeleton, StaleDataBanner, StatusBadge,
-  STATUS_PRESENTATION, primaryStatusOf, useDelayedSkeleton, useToast,
+  STATUS_PRESENTATION, useDelayedSkeleton, useToast,
 } from '../../../ui/index.ts';
 import { staffApi, type ApiResult } from '../../../web/api-client/index.ts';
 import { COPY, SOURCE_LABEL } from '../../../web/copy/messages.th.ts';
@@ -13,6 +13,8 @@ import { formatDate, formatPhone, formatTimeRange, timeOfIso } from '../../../we
 import { Link, navigate } from '../../../web/router.tsx';
 import { POLL_MS, useOnline, useResource } from '../../../web/state/resource.ts';
 import { BookingActionDialog, type DialogKind, type DialogOutcome } from './ActionDialogs.tsx';
+import { boardStatusOf } from '../board/BoardGrid.tsx';
+import { BOOKING_RULES } from '../../../domain/index.ts';
 import { HistoryTimeline } from './HistoryTimeline.tsx';
 import {
   APPROVAL_TEXT, ARRIVAL_TEXT, CONFIRMATION_TEXT, LIFECYCLE_TEXT, TOAST, actionReasonText, mutationErrorText, roomLabel, type ActionKey,
@@ -70,9 +72,9 @@ const ACTION_LABEL: Record<ActionKey | 'reject', string> = {
 function nextAction(d: BookingDetailResponse): ActionKey | null {
   const a = d.allowedActions;
   if (d.booking.status.approval === 'PENDING' && a.approve.allowed) return 'approve';
+  if (a.release.allowed) return 'release'; // overdue: releasing the room is the next task (check-in stays available)
   if (a.confirm.allowed) return 'confirm';
   if (a.checkIn.allowed) return 'checkIn';
-  if (a.release.allowed) return 'release';
   return null;
 }
 
@@ -186,7 +188,8 @@ export function BookingDetail({ bookingId, variant, onClose, onChanged }: Bookin
         {ACTION_LABEL[k]}
       </Button>
     );
-    const status = primaryStatusOf(b.status);
+    const status = boardStatusOf(b, d.serverNow, false);
+    const overdue = status === 'NO_SHOW_ELIGIBLE';
     content = (
       <div className="ui-stack ui-stack--lg sb-detail" data-testid="booking-detail" data-booking-id={b.bookingId}>
         {banner ? <Alert ref={bannerRef} tone="warning" role="alert" title={banner} titleId={`${historyId}-banner`} focusableTitle testId="stale-version-banner" /> : null}
@@ -228,6 +231,11 @@ export function BookingDetail({ bookingId, variant, onClose, onChanged }: Bookin
               {inlineError.text}
             </Alert>
           ) : null}
+          {overdue ? (
+            <Alert tone="warning" role="status" testId="overdue-hint">
+              เลยเวลาเริ่ม {BOOKING_RULES.noShowReleaseAfterMinutes} นาทีแล้วและลูกค้ายังไม่มา จึงยืนยันไม่ได้แล้ว: ปล่อยห้อง หรือเช็กอินถ้าลูกค้ามาถึง
+            </Alert>
+          ) : null}
           {active ? (
             <div className="sb-actions" data-testid="detail-actions">
               {b.status.approval === 'PENDING' ? (
@@ -243,7 +251,7 @@ export function BookingDetail({ bookingId, variant, onClose, onChanged }: Bookin
                   </Button>
                 </>
               ) : null}
-              {btn('confirm', () => void quick('confirm'))}
+              {overdue ? null : btn('confirm', () => void quick('confirm'))}
               {btn('checkIn', () => void quick('checkIn'))}
               {btn('reschedule', () => navigate(`/staff/bookings/${b.bookingId}/reschedule?date=${b.date}`))}
               {btn('release', () => setDialog('release'))}

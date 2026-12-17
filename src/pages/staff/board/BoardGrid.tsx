@@ -9,17 +9,14 @@ import { Icon, STATUS_PRESENTATION, primaryStatusOf, type StatusKey } from '../.
 import { SOURCE_LABEL } from '../../../web/copy/messages.th.ts';
 import { ariaTimeRange } from '../../../web/format.ts';
 import { navigate } from '../../../web/router.tsx';
-import { detailHref } from '../booking/model.ts';
+import { detailHref, isOverdue } from '../booking/model.ts';
 import '../../../ui/staff-board.css';
 
 /** The headline status used on the board, including the "closed day" and "no-show eligible" overlays. */
 export function boardStatusOf(b: StaffBookingView, serverNow: string, closed: boolean): StatusKey {
   const base = primaryStatusOf(b.status);
   if (closed && b.status.lifecycle === 'ACTIVE') return 'CLOSED_DAY';
-  if (base === 'UNCONFIRMED' || base === 'CONFIRMED') {
-    const late = fromIso(serverNow) >= fromIso(b.startsAt) + BOOKING_RULES.noShowReleaseAfterMinutes * 60_000;
-    if (late && b.status.arrival === 'NOT_ARRIVED') return 'NO_SHOW_ELIGIBLE';
-  }
+  if ((base === 'UNCONFIRMED' || base === 'CONFIRMED') && isOverdue(b, serverNow)) return 'NO_SHOW_ELIGIBLE';
   return base;
 }
 

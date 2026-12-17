@@ -8,7 +8,7 @@ import { formatPhone, formatTimeRange } from '../../../web/format.ts';
 import { Link } from '../../../web/router.tsx';
 import { detailHref, roomLabel } from '../booking/model.ts';
 import { boardStatusOf } from './BoardGrid.tsx';
-import { QuickConfirmButton } from './QueuePanel.tsx';
+import { QuickConfirmButton, QuickReleaseButton } from './QueuePanel.tsx';
 
 type Group = 'now' | 'next' | 'past';
 const GROUP_TITLE: Record<Group, string> = { now: 'กำลังใช้ห้อง', next: 'ถัดไป', past: 'ผ่านแล้ว' };
@@ -27,7 +27,8 @@ export function BookingRow({ b, serverNow, closed, highlight, onChanged }: {
   onChanged: (b: StaffBookingView) => void;
 }) {
   const status = boardStatusOf(b, serverNow, closed);
-  const canQuickConfirm = b.status.lifecycle === 'ACTIVE' && b.status.confirmation === 'UNCONFIRMED' && b.status.approval !== 'PENDING' && b.status.arrival === 'NOT_ARRIVED' && fromIso(b.endsAt) > fromIso(serverNow);
+  const overdue = status === 'NO_SHOW_ELIGIBLE';
+  const canQuickConfirm = !overdue && b.status.lifecycle === 'ACTIVE' && b.status.confirmation === 'UNCONFIRMED' && b.status.approval !== 'PENDING' && b.status.arrival === 'NOT_ARRIVED' && fromIso(b.endsAt) > fromIso(serverNow);
   return (
     <li className={`ui-list-row${highlight ? ' ui-flash' : ''}`} data-testid={`board-row-${b.bookingId}`}>
       <div className="ui-list-row__main">
@@ -43,7 +44,8 @@ export function BookingRow({ b, serverNow, closed, highlight, onChanged }: {
         <a className="ui-link-btn u-nowrap" href={`tel:${b.phone}`} aria-label={`โทรหา ${b.customerName} ${formatPhone(b.phone)}`}>
           <Icon name="phone" /> {formatPhone(b.phone)}
         </a>
-        {canQuickConfirm ? <QuickConfirmButton b={b} onChanged={onChanged} /> : null}
+        {overdue ? <QuickReleaseButton b={b} serverNow={serverNow} onChanged={onChanged} />
+          : canQuickConfirm ? <QuickConfirmButton b={b} onChanged={onChanged} /> : null}
         <Link to={detailHref(b)} className="ui-btn ui-btn--secondary" data-testid={`open-booking-${b.bookingId}`} aria-label={`เปิดรายละเอียด ${b.customerName} ${formatTimeRange(b.start, b.end)}`}>
           เปิดรายละเอียด
         </Link>

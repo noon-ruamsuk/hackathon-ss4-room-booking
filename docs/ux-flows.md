@@ -525,7 +525,7 @@
 | ยังไม่ยืนยัน | `color.status.unconfirmed.*` | badge แบบเส้นขอบ icon โทรศัพท์ | ยังไม่ยืนยัน |
 | ยืนยันแล้ว | `color.status.confirmed.*` | icon วงกลมติ๊ก | ยืนยันแล้ว |
 | มาถึงแล้ว | `color.status.checked-in.*` | icon ประตู | มาถึงแล้ว |
-| ปล่อยห้องได้ | `color.status.no-show-eligible.*` | icon สามเหลี่ยมเตือน ตัวหนา | เลย 30 นาที · ยังไม่มา |
+| ปล่อยห้องได้ | `color.status.no-show-eligible.*` | icon สามเหลี่ยมเตือน ตัวหนา | เกินเวลา · ปล่อยห้องได้ (เลยเวลาเริ่ม 30 นาทีและยังไม่มา: ปุ่มยืนยันหายไป ปุ่มหลักเปลี่ยนเป็น "ปล่อยห้อง") |
 | กระชั้นชิด | `color.status.short-notice.*` | icon นาฬิกาเตือน | กระชั้นชิด |
 | ยกเลิกแล้ว / ปล่อยห้องแล้ว | `color.status.cancelled.*`, `color.status.released.*` | ขีดฆ่า icon ห้าม | ยกเลิกแล้ว / ปล่อยห้องแล้ว |
 | ปิด | `color.slot.closed.*`, `pattern.slot.closed` | ลายขีด icon ปฏิทินกากบาท | ปิด |

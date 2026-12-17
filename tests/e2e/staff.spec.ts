@@ -174,6 +174,16 @@ test.describe('board and booking actions', () => {
     await expect(page.getByTestId('action-release')).toHaveAttribute('aria-disabled', 'true');
     await clockTo(page, '2026-12-15T03:31:00Z');
     await page.reload();
+    // Overdue: the badge says so, confirming is gone and "ปล่อยห้อง" is the primary action.
+    await expect(page.getByTestId('detail-status')).toContainText('เกินเวลา');
+    await expect(page.getByTestId('overdue-hint')).toBeVisible();
+    await expect(page.getByTestId('action-confirm')).toHaveCount(0);
+    await expect(page.getByTestId('action-release')).toHaveClass(/danger-solid/);
+    // On the board (list on mobile, call queue on desktop) the quick button is "ปล่อยห้อง", not "ลูกค้ายืนยันแล้ว".
+    await page.goto('/staff?date=2026-12-15');
+    await expect(page.getByTestId(`quick-release-${noShow.bookingId}`).first()).toBeVisible();
+    await expect(page.getByTestId(`quick-confirm-${noShow.bookingId}`)).toHaveCount(0);
+    await openDetail(page, noShow.bookingId);
     await page.getByTestId('action-release').click();
     await expect(page.getByTestId('dialog-release')).toBeVisible();
     await pick(page, 'release-reason-UNREACHABLE');

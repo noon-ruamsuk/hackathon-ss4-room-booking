@@ -49,6 +49,48 @@ export function QuickConfirmButton({ b, onChanged }: { b: StaffBookingView; onCh
   );
 }
 
+/**
+ * "ปล่อยห้อง" for an overdue booking (start + 30 min, nobody checked in). Opens the same release dialog as the
+ * detail page, because a release needs a reason. Errors show inline under the button.
+ */
+export function QuickReleaseButton({ b, serverNow, onChanged }: { b: StaffBookingView; serverNow: string; onChanged: (b: StaffBookingView) => void }) {
+  const toast = useToast();
+  const online = useOnline();
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="ui-stack ui-stack--sm">
+      <Button
+        variant="danger-solid"
+        disabledReason={online ? null : COPY.offline}
+        data-testid={`quick-release-${b.bookingId}`}
+        aria-label={`ปล่อยห้อง: ${b.customerName} ${formatTimeRange(b.start, b.end)}`}
+        onClick={() => { setError(null); setOpen(true); }}
+      >
+        ปล่อยห้อง
+      </Button>
+      {error ? <p className="ui-field__error" role="alert">{error}</p> : null}
+      <BookingActionDialog
+        kind={open ? 'release' : null}
+        booking={b}
+        serverNow={serverNow}
+        online={online}
+        onClose={() => setOpen(false)}
+        onOutcome={(o) => {
+          setOpen(false);
+          if (o.kind === 'done') {
+            toast({ text: TOAST.release(o.res.booking) });
+            onChanged(o.res.booking);
+          } else {
+            setError(o.message);
+            onChanged(b);
+          }
+        }}
+      />
+    </div>
+  );
+}
+
 function minutesLate(b: CallQueueEntry, serverNow: string): number {
   return Math.floor((fromIso(serverNow) - fromIso(b.startsAt)) / 60_000);
 }
@@ -74,13 +116,13 @@ export function CallQueueList({ items, serverNow, onChanged }: { items: readonly
                 <Icon name="phone" /> <span className="u-nowrap">{formatPhone(b.phone)}</span>
               </a>
               <p className="ui-row">
-                {b.releasable ? <StatusBadge status="NO_SHOW_ELIGIBLE" label="ปล่อยห้องได้" />
+                {b.releasable ? <StatusBadge status="NO_SHOW_ELIGIBLE" />
                   : late > 0 ? <Badge tone="warning" icon="alarm">เลยเวลาเริ่ม {late} นาที</Badge>
                     : <StatusBadge status="UNCONFIRMED" />}
               </p>
             </div>
             <div className="sb-row-actions">
-              <QuickConfirmButton b={b} onChanged={onChanged} />
+              {b.releasable ? <QuickReleaseButton b={b} serverNow={serverNow} onChanged={onChanged} /> : <QuickConfirmButton b={b} onChanged={onChanged} />}
               <Link to={detailHref(b)} className="ui-btn ui-btn--secondary" data-testid={`call-open-${b.bookingId}`}>เปิดรายละเอียด</Link>
             </div>
           </li>

@@ -139,9 +139,15 @@ describe('checkApproval (BR09, FR11, H17, AT12, AT13)', () => {
 
 describe('checkConfirm (FR09, H19)', () => {
   const b = makeBooking({ start: '14:00', end: '15:00' });
-  it('UNCONFIRMED until the end', () => {
-    expect(codeOf(checkConfirm(b, at(TODAY, '14:59')))).toBe('OK');
-    expect(codeOf(checkConfirm(b, at(TODAY, '15:00')))).toBe('INVALID_STATE');
+  it('UNCONFIRMED until the booking is overdue (start + 30 min, not arrived)', () => {
+    expect(codeOf(checkConfirm(b, at(TODAY, '14:29')))).toBe('OK');
+    const r = checkConfirm(b, at(TODAY, '14:30'));
+    expect(!r.ok && r.error).toEqual({ code: 'INVALID_STATE', details: { reason: 'NO_SHOW_OVERDUE' } });
+  });
+  it('checked in: confirm still allowed until the end', () => {
+    const inRoom = makeBooking({ start: '14:00', end: '15:00', status: { arrival: 'CHECKED_IN' } });
+    expect(codeOf(checkConfirm(inRoom, at(TODAY, '14:59')))).toBe('OK');
+    expect(codeOf(checkConfirm(inRoom, at(TODAY, '15:00')))).toBe('INVALID_STATE');
   });
   it('already confirmed or not active -> INVALID_STATE', () => {
     expect(codeOf(checkConfirm(makeBooking({ status: { confirmation: 'CONFIRMED' } }), at(TODAY, '09:00')))).toBe('INVALID_STATE');
@@ -213,6 +219,7 @@ describe('allowedActions (§2.6)', () => {
     const after = allowedActions(b, at(TODAY, '14:30'), OWNER);
     expect(after.cancel.reason).toBe('ALREADY_STARTED');
     expect(after.release.allowed).toBe(true);
+    expect(after.confirm).toEqual({ allowed: false, reason: 'INVALID_STATE' }); // overdue: release instead
     expect(after.approve.reason).toBe('INVALID_STATE');
     const pending = makeBooking({ date: '2027-01-20', start: '10:00', end: '11:00', status: { approval: 'PENDING' } });
     expect(allowedActions(pending, at(TODAY, '09:00'), OWNER).approve).toEqual({ allowed: true, reason: null });

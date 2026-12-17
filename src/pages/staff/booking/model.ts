@@ -10,6 +10,15 @@ import { formatDate, formatTimeRange, timeOfIso, truncate } from '../../../web/f
 
 export type ActionKey = 'confirm' | 'checkIn' | 'reschedule' | 'cancel' | 'release' | 'approve';
 
+/**
+ * Overdue: still active, nobody checked in, and the no-show release time (start + 30 min, BR18) has passed.
+ * The server closes confirmation then, so screens offer "ปล่อยห้อง" instead and show the overdue badge.
+ */
+export function isOverdue(b: Pick<StaffBookingView, 'status' | 'startsAt'>, serverNow: string): boolean {
+  return b.status.lifecycle === 'ACTIVE' && b.status.arrival === 'NOT_ARRIVED'
+    && fromIso(serverNow) >= fromIso(b.startsAt) + BOOKING_RULES.noShowReleaseAfterMinutes * 60_000;
+}
+
 export const LIFECYCLE_TEXT: Record<string, string> = { ACTIVE: 'ใช้งานอยู่', CANCELLED: 'ยกเลิกแล้ว', RELEASED_NO_SHOW: 'ปล่อยห้องแล้ว (ไม่มาตามนัด)' };
 export const APPROVAL_TEXT: Record<string, string> = { NOT_REQUIRED: 'ไม่ต้องอนุมัติ', PENDING: 'รอเจ้าของอนุมัติ', APPROVED: 'เจ้าของอนุมัติแล้ว', REJECTED: 'เจ้าของไม่อนุมัติ' };
 export const CONFIRMATION_TEXT: Record<string, string> = { UNCONFIRMED: 'ยังไม่ยืนยัน', CONFIRMED: 'ลูกค้ายืนยันแล้ว' };

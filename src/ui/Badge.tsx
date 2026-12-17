@@ -44,7 +44,7 @@ export const STATUS_PRESENTATION: Readonly<Record<StatusKey, StatusPresentation>
   APPROVED: { label: 'อนุมัติแล้ว', icon: 'checkCircle', tone: 'approved' },
   REJECTED: { label: 'ไม่อนุมัติ', icon: 'ban', tone: 'cancelled', strike: true },
   SHORT_NOTICE: { label: 'กระชั้นชิด', icon: 'alarm', tone: 'short-notice' },
-  NO_SHOW_ELIGIBLE: { label: 'เลย 30 นาที · ยังไม่มา', icon: 'warning', tone: 'no-show-eligible' },
+  NO_SHOW_ELIGIBLE: { label: 'เกินเวลา · ปล่อยห้องได้', icon: 'warning', tone: 'no-show-eligible' },
   CANCELLED: { label: 'ยกเลิกแล้ว', icon: 'ban', tone: 'cancelled', strike: true },
   RELEASED_NO_SHOW: { label: 'ปล่อยห้องแล้ว (ไม่มาตามนัด)', icon: 'ban', tone: 'released', strike: true },
   CLOSED_DAY: { label: 'วันปิด · ต้องติดต่อลูกค้า', icon: 'calendarX', tone: 'closed-day' },
