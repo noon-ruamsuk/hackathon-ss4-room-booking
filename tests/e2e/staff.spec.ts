@@ -288,6 +288,13 @@ test.describe('approval (> 30 days)', () => {
     // Approve from the queue page.
     await page.goto('/staff/queues');
     await showApprovalTab(page);
+    // Escape on the reject dialog puts focus back on the button that opened it.
+    await page.getByTestId(`reject-${first.bookingId}`).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('dialog-reject')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('dialog-reject')).toBeHidden();
+    await expect(page.getByTestId(`reject-${first.bookingId}`)).toBeFocused();
     await page.getByTestId(`approve-${first.bookingId}`).click();
     await expect(page.getByTestId('dialog-approve')).toBeVisible();
     await page.getByTestId('dialog-approve-submit').click();

@@ -173,7 +173,7 @@ export default function NewBookingPage() {
           วันที่เกิน 30 วัน: ระบบจะบันทึกเป็น &apos;รอร้านอนุมัติ&apos; และกันห้องไว้ทันที แจ้งเจ้าของทาง LINE หรือโทรหลังบันทึก
         </Alert>
       ) : null}
-      <Card as="form" className="ui-stack" aria-labelledby="nb-form-title" aria-busy={busy || undefined} onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+      <Card as="form" className="ui-stack" noValidate aria-labelledby="nb-form-title" aria-busy={busy || undefined} onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <h2 id="nb-form-title" className="sb-detail__h">ข้อมูลผู้จอง</h2>
         <div id={fid('source')} tabIndex={-1}>
           <RadioChips

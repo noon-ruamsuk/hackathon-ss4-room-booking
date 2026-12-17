@@ -219,7 +219,7 @@ export default function DetailsPage() {
         {banner ? (
           <SubmitBanner banner={banner} titleRef={bannerTitle} room={room?.displayName ?? sel.roomId} time={time} backHref={backHref}
             alternatives={banner.kind === 'conflict' && schedule.data ? alternativeSlots(schedule.data.schedule, schedule.data.serverNow, sel, 'WEB') : []}
-            onPick={(a) => navigate(`/book/details?${new URLSearchParams({ room: a.roomId, date: sel.date, start: a.start, end: a.end }).toString()}`, { replace: true })} />
+            onPick={(a) => { setBanner(null); navigate(`/book/details?${new URLSearchParams({ room: a.roomId, date: sel.date, start: a.start, end: a.end }).toString()}`, { replace: true }); }} />
         ) : null}
 
         {sending ? <p className="u-sr" role="status">กำลังส่งการจอง…</p> : null}

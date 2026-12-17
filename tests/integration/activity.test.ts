@@ -60,8 +60,23 @@ describe('GET /api/staff/activity', () => {
     const ref = (await api(`/api/staff/bookings/${staff}`, { cookie: owner })).body.booking.publicRef as string;
     expect(await actions(`?q=${ref}`)).toEqual(['CANCELLED', 'CREATED']);
     expect(await actions(`?q=${encodeURIComponent('%')}`)).toEqual([]);
+    expect(await actions(`?q=${ref.toLowerCase()}`)).toEqual(['CANCELLED', 'CREATED']);
     const counted = await list(owner, '?room=C');
     expect(counted.body.summary.total).toBe(2);
+  });
+
+  it('long Thai search text (over the 50-byte LIKE limit) works in the list and the CSV', async () => {
+    const owner = await loginOwner();
+    const name = 'บริษัททดสอบระบบจองห้องประชุมยาวมาก จำกัด';
+    const id = (await staffBook(owner, { ...DRAFT, roomId: 'C', customerName: name })).body.booking.bookingId as number;
+    expect(id).toBeGreaterThan(0);
+    const r = await list(owner, `?q=${encodeURIComponent(name)}`);
+    expect(r.status).toBe(200);
+    expect(r.body.items.map((i: { action: string }) => i.action)).toEqual(['CREATED']);
+    expect((await list(owner, `?q=${encodeURIComponent('ทดสอบระบบทดสอบระบบทดสอบระบบ')}`)).body.items).toEqual([]);
+    const res = await csv(owner, `?q=${encodeURIComponent(name)}`);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain(name);
   });
 
   it('pages with a cursor without skipping or repeating rows that share a timestamp', async () => {

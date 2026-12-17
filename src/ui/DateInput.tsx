@@ -2,7 +2,8 @@
 // calendar button opens a month grid with พ.ศ. headings. Native <input type="date"> shows the browser's own
 // calendar (ค.ศ. on most systems), which is why this exists. Value in and out is ISO "YYYY-MM-DD" (ค.ศ.).
 // Typing accepts d/m/yyyy in พ.ศ. (or ค.ศ. when the year is below 2400), d/m/yy as พ.ศ. 25yy, and ISO.
-// onChange gets the ISO date when the text is a real date, or '' while it is not.
+// onChange gets the ISO date when the text is a real date, or '' while it is not. Text that is not a real date
+// (31/02/2570, abc) shows its own error once the field loses focus.
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { Icon } from './Icon.tsx';
 import { Popover } from './Popover.tsx';
@@ -55,10 +56,12 @@ export function ThaiDateInput({ id, value, onChange, min, max, describedBy, inva
   const grid = useRef<HTMLDivElement>(null);
   const headId = `${useId().replace(/[^a-zA-Z0-9_-]/g, '')}-cal`;
   const formatHint = `${id}-format`;
+  const badId = `${id}-bad`;
+  const [bad, setBad] = useState(false);
 
   // Follow the value from outside (arrows, tiles), but never overwrite what is being typed for the same date.
   useEffect(() => {
-    if (value && parseThaiDate(text) !== value) setText(formatThaiDate(value));
+    if (value && parseThaiDate(text) !== value) { setText(formatThaiDate(value)); setBad(false); }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- follow value only
   }, [value]);
 
@@ -78,6 +81,7 @@ export function ThaiDateInput({ id, value, onChange, min, max, describedBy, inva
   }
   function choose(iso: string) {
     setText(formatThaiDate(iso));
+    setBad(false);
     onChange(iso);
     setOpen(false);
     btn.current?.focus();
@@ -122,17 +126,20 @@ export function ThaiDateInput({ id, value, onChange, min, max, describedBy, inva
           placeholder="วว/ดด/ปปปป"
           value={text}
           required={required}
-          aria-invalid={invalid ? true : undefined}
-          aria-describedby={[formatHint, describedBy].filter(Boolean).join(' ')}
+          aria-invalid={invalid || bad ? true : undefined}
+          aria-describedby={[bad ? badId : null, formatHint, describedBy].filter(Boolean).join(' ')}
           data-testid={testId}
           onChange={(e) => {
             const t = e.currentTarget.value;
             setText(t);
-            onChange(parseThaiDate(t) ?? '');
+            const iso = parseThaiDate(t);
+            if (iso || !t.trim()) setBad(false);
+            onChange(iso ?? '');
           }}
           onBlur={() => {
             const iso = parseThaiDate(text);
             if (iso) setText(formatThaiDate(iso));
+            setBad(!iso && text.trim() !== '');
           }}
         />
         <button
@@ -148,6 +155,7 @@ export function ThaiDateInput({ id, value, onChange, min, max, describedBy, inva
           <Icon name="calendar" />
         </button>
       </div>
+      {bad ? <p id={badId} className="ui-field__error" data-testid={testId ? `${testId}-bad` : undefined}>วันที่ไม่ถูกต้อง ใช้รูปแบบ วัน/เดือน/ปี พ.ศ. เช่น 16/12/2569</p> : null}
       <span id={formatHint} className="u-sr">รูปแบบ วัน/เดือน/ปี พ.ศ. เช่น 16/12/2569</span>
       <Popover open={open} onClose={() => setOpen(false)} triggerRef={btn} id={`${id}-calendar`} labelledBy={headId} {...(testId ? { testId: `${testId}-panel` } : {})}>
         <div className="ui-cal">

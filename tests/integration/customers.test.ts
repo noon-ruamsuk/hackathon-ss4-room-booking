@@ -33,6 +33,18 @@ describe('GET /api/staff/customers', () => {
     expect(byPhone.body.customers.map((c: { customerName: string }) => c.customerName)).toEqual(['สมหญิง รักดี']);
   });
 
+  it('long Thai names (over the 50-byte LIKE limit) still match', async () => {
+    const name = 'บริษัททดสอบระบบจองห้องประชุมยาวมาก จำกัด';
+    expect((await webBook({ ...DRAFT, customerName: name })).status).toBe(201);
+    const cookie = await loginOwner();
+    const hit = await search(cookie, name);
+    expect(hit.status).toBe(200);
+    expect(hit.body.customers.map((c: { customerName: string }) => c.customerName)).toEqual([name]);
+    const miss = await search(cookie, 'ทดสอบระบบทดสอบระบบทดสอบระบบ');
+    expect(miss.status).toBe(200);
+    expect(miss.body.customers).toEqual([]);
+  });
+
   it('returns nothing for short queries and treats % and _ literally', async () => {
     expect((await webBook()).status).toBe(201);
     const cookie = await loginOwner();

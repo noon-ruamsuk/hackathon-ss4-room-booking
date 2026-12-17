@@ -72,7 +72,7 @@ export default function DonePage() {
       <KeyConditionsNotice compact />
       <div className="ui-row">
         <Link to="/book" className="ui-btn ui-btn--secondary" data-testid="book-another">จองห้องอื่นเพิ่ม</Link>
-        <Link to="/status" className="ui-btn ui-btn--tertiary">ตรวจสถานะการจอง</Link>
+        <Link to={`/status?${new URLSearchParams({ ref: b.publicRef }).toString()}`} className="ui-btn ui-btn--tertiary" data-testid="done-status">ตรวจสถานะการจอง</Link>
       </div>
     </div>
   );

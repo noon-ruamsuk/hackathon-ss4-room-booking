@@ -45,10 +45,17 @@ export function Dialog({
       target?.focus();
     } else if (!open && el.open) {
       el.close();
-      const prev = opener.current;
-      if (prev instanceof HTMLElement && prev.isConnected) prev.focus();
+      restoreFocus(opener.current);
     }
   }, [open, initialFocusRef]);
+
+  // Screens that unmount the dialog instead of setting open=false still get focus back.
+  useEffect(() => {
+    const el = ref.current;
+    return () => {
+      if (el?.open) restoreFocus(opener.current);
+    };
+  }, []);
 
   useEffect(() => {
     const el = ref.current;
@@ -87,4 +94,13 @@ export function Dialog({
       ) : null}
     </dialog>
   );
+}
+
+/** Back to the opener; if it left the page (its row was removed), to the page title so keyboard users keep their place. */
+function restoreFocus(prev: Element | null) {
+  if (prev instanceof HTMLElement && prev.isConnected) {
+    prev.focus();
+    return;
+  }
+  document.querySelector<HTMLElement>('[data-page-title="true"]')?.focus();
 }

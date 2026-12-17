@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { BookingDetailResponse, BookingMutationResponse, StaffBookingView } from '../../../contracts/api-types.ts';
 import {
   Alert, Badge, Button, Dialog, Icon, LoadErrorPanel, LoadingStatus, PageTitle, Skeleton, StaleDataBanner, StatusBadge,
-  STATUS_PRESENTATION, useDelayedSkeleton, useToast,
+  useDelayedSkeleton, useToast,
 } from '../../../ui/index.ts';
 import { staffApi, type ApiResult } from '../../../web/api-client/index.ts';
 import { COPY, SOURCE_LABEL } from '../../../web/copy/messages.th.ts';
@@ -17,7 +17,7 @@ import { boardStatusOf } from '../board/BoardGrid.tsx';
 import { BOOKING_RULES } from '../../../domain/index.ts';
 import { HistoryTimeline } from './HistoryTimeline.tsx';
 import {
-  APPROVAL_TEXT, ARRIVAL_TEXT, CONFIRMATION_TEXT, LIFECYCLE_TEXT, TOAST, actionReasonText, mutationErrorText, roomLabel, type ActionKey,
+  APPROVAL_TEXT, ARRIVAL_TEXT, CONFIRMATION_TEXT, LIFECYCLE_TEXT, TOAST, actionReasonText, closedText, mutationErrorText, roomLabel, type ActionKey,
 } from './model.ts';
 import { useStaffMutation } from './useStaffMutation.ts';
 import './booking.css';
@@ -258,7 +258,7 @@ export function BookingDetail({ bookingId, variant, onClose, onChanged }: Bookin
               {btn('cancel', () => setDialog('cancel'), 'tertiary-danger')}
             </div>
           ) : (
-            <p data-testid="detail-closed">การจองนี้{status === 'REJECTED' ? 'ไม่ได้รับอนุมัติ' : STATUS_PRESENTATION[status].label}แล้ว ทำรายการเพิ่มไม่ได้ · ประวัติยังเก็บไว้</p>
+            <p data-testid="detail-closed">{closedText(status)} ทำรายการเพิ่มไม่ได้ · ประวัติยังเก็บไว้</p>
           )}
         </section>
         <section className="ui-stack ui-stack--sm">

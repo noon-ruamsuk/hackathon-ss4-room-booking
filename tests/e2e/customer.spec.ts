@@ -184,6 +184,13 @@ test.describe('customer booking', () => {
     await expect(page.getByTestId('date-input-error')).toContainText('จองผ่านเว็บได้ล่วงหน้าไม่เกิน 30 วัน');
     await page.getByTestId('date-input').fill('2027-01-14');
     await expect(page.getByTestId('date-input-error')).toHaveCount(0);
+    // A date that does not exist says so once the field loses focus, and clears when fixed.
+    await page.getByTestId('date-input').fill('31/02/2570');
+    await page.getByTestId('date-input').blur();
+    await expect(page.getByTestId('date-input-bad')).toContainText('วันที่ไม่ถูกต้อง');
+    await expect(page.getByTestId('date-input')).toHaveAttribute('aria-invalid', 'true');
+    await page.getByTestId('date-input').fill('14/01/2570');
+    await expect(page.getByTestId('date-input-bad')).toHaveCount(0);
     // The last strip page cannot go further.
     for (let i = 0; i < 5; i += 1) if ((await page.getByTestId('week-next').getAttribute('aria-disabled')) !== 'true') await page.getByTestId('week-next').click();
     await expect(page.getByTestId('week-next')).toHaveAttribute('aria-disabled', 'true');
@@ -275,12 +282,18 @@ test.describe('customer booking', () => {
     }
     await page.getByTestId('submit-booking').click();
     await expect(page.getByRole('heading', { level: 1, name: 'จองห้องสำเร็จ' })).toBeVisible();
+    await expect(page.getByTestId('done-status')).toHaveAttribute('href', /\/status\?ref=[A-Z0-9]{10}$/);
     await page2.getByTestId('submit-booking').click();
     await expect(page2.getByTestId('slot-taken')).toBeVisible();
     await expect(page2.getByTestId('slot-taken')).toContainText('ถูกจองไปก่อน');
     await expect(page2.getByTestId('field-customerName')).toHaveValue('ลูกค้าคนที่สอง');
     await expect(page2.locator('[data-testid^="alt-"]').first()).toBeVisible();
     await expectNoSeriousA11y(page2, 'slot conflict');
+    // Picking an alternative clears the stale "taken" banner and keeps the typed details.
+    await page2.locator('[data-testid^="alt-"]').first().click();
+    await expect(page2).not.toHaveURL(/start=13%3A00&end=14%3A00|start=13:00&end=14:00/);
+    await expect(page2.getByTestId('slot-taken')).toHaveCount(0);
+    await expect(page2.getByTestId('field-customerName')).toHaveValue('ลูกค้าคนที่สอง');
     await other.close();
   });
 

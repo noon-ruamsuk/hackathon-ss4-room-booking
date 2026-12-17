@@ -26,10 +26,11 @@ function where(f: ActivityFilter, withCursor: boolean): { sql: string; args: (st
     args.push(f.actor);
   }
   if (f.q !== null) {
-    const like = `%${f.q.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
-    parts.push(`(b.customer_name LIKE ? ESCAPE '\\' OR b.public_ref LIKE ? ESCAPE '\\'${f.qDigits ? ' OR b.phone LIKE ?' : ''})`);
-    args.push(like, like);
-    if (f.qDigits) args.push(`%${f.qDigits}%`);
+    // instr(), not LIKE: Durable Object SQLite rejects LIKE patterns over 50 bytes ("pattern too complex").
+    // lower() folds ASCII only, which matches LIKE's case rule.
+    parts.push(`(instr(lower(b.customer_name), lower(?)) > 0 OR instr(lower(b.public_ref), lower(?)) > 0${f.qDigits ? ' OR instr(b.phone, ?) > 0' : ''})`);
+    args.push(f.q, f.q);
+    if (f.qDigits) args.push(f.qDigits);
   }
   if (withCursor && f.cursor) {
     parts.push('(e.recorded_at_utc < ? OR (e.recorded_at_utc = ? AND e.event_id < ?))');
