@@ -133,6 +133,7 @@ GitLab ของบริษัทเป็นที่ส่งงาน ไม
 | v1.1.0 | หน้าพนักงานอัปเดตแบบ realtime (WebSocket) | ผ่าน [run 49728730429](https://github.com/noon-ruamsuk/hackathon-ss4-room-booking/actions/runs/49728730429) |
 | v1.2.0 | ธีม ERP, ช่องวันที่ พ.ศ., แนะนำชื่อลูกค้าเก่า, ช่องจำนวนคนเป็นตัวเลข | ผ่าน [run 49736784626](https://github.com/noon-ruamsuk/hackathon-ss4-room-booking/actions/runs/49736784626) |
 | v1.3.0 | การจองที่เกินเวลา: ป้าย "เกินเวลา · ปล่อยห้องได้" และปุ่มหลักเปลี่ยนเป็น "ปล่อยห้อง" | ผ่าน [run 49978995286](https://github.com/noon-ruamsuk/hackathon-ss4-room-booking/actions/runs/49978995286) (ตรวจ 4.5 นาที, deploy + ตรวจเว็บจริง 1 นาที) |
+| v1.4.0 | หน้า "ประวัติรายการ" (ยืนยัน ปล่อยห้อง เลื่อน เช็กอิน ย้อนหลัง) พร้อมตัวกรองและส่งออก CSV สำหรับเจ้าของร้าน | ผ่าน [run 49982471559](https://github.com/noon-ruamsuk/hackathon-ss4-room-booking/actions/runs/49982471559) |
 
 ## ทดสอบว่าด่านกั้นทำงานจริง
 
